@@ -9,6 +9,7 @@ import {
   readThemeChoices,
   saveThemeChoices,
   themeChoicesFrom,
+  themeDisplayName,
   themeOptions,
   themesOf,
   unreadableInUse,
@@ -59,7 +60,13 @@ describe('which themes are offered', () => {
 })
 
 describe('which themes are drawn', () => {
-  test('the stock look in both appearances until a theme is picked', () => {
+  test('the stock look is labeled Etlo in light and Obsidian & Iris in dark', () => {
+    expect(themeDisplayName(STOCK_THEME, 'light')).toBe('Etlo')
+    expect(themeDisplayName(STOCK_THEME, 'dark')).toBe('Obsidian & Iris')
+    expect(themeDisplayName(BOTH, 'dark')).toBe('Both')
+  })
+
+  test('the stock look in both appearances when no theme is picked', () => {
     expect(drawn(choices())).toEqual({ light: 'etlo', dark: 'etlo' })
   })
 
@@ -120,9 +127,9 @@ describe('what a picker lists', () => {
 })
 
 describe('where the choices are kept', () => {
-  test('nothing saved is System and no theme picked', () => {
+  test('nothing saved is Dark and no theme picked', () => {
     expect(readThemeChoices(pageStorage().storage)).toEqual({
-      appearance: 'system',
+      appearance: 'dark',
       light: undefined,
       dark: undefined,
       themeCss: true,
@@ -131,13 +138,13 @@ describe('where the choices are kept', () => {
 
   test('saved choices are read back', () => {
     const page = pageStorage()
-    const saved: ThemeChoices = { appearance: 'dark', light: 'clay', dark: 'etlo', themeCss: false }
+    const saved: ThemeChoices = { appearance: 'system', light: 'clay', dark: 'etlo', themeCss: false }
 
     saveThemeChoices(page.storage, saved)
 
     expect(readThemeChoices(page.storage)).toEqual(saved)
     expect(page.entries()).toEqual({
-      'etlo:appearance': 'dark',
+      'etlo:appearance': 'system',
       'etlo:light-theme': 'clay',
       'etlo:dark-theme': 'etlo',
       'etlo:theme-css': 'off',

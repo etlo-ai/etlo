@@ -61,13 +61,13 @@ describe('the stock theme', () => {
     const dark = resolveTheme(STOCK_THEME, 'dark').colors
 
     expect(light.card).toBe('#ffffff')
-    expect(dark.card).toBe('#1c1f24')
-    expect(light['muted-foreground']).toBe('#656d76')
-    expect(dark['muted-foreground']).toBe('#969da8')
-    expect(light.border).toBe('#e4e5e5')
+    expect(dark.card).toBe('#1e212e')
+    expect(light['muted-foreground']).toBe('#595959')
+    expect(dark['muted-foreground']).toBe('#979cb3')
+    expect(light.border).toBe('#ebebeb')
     expect(dark.border).toBe('oklch(1 0 0 / 10%)')
     expect(light['chart-1']).toBe('#216ee1')
-    expect(dark['chart-1']).toBe('#5a9cff')
+    expect(dark['chart-1']).toBe('#8498ff')
     expect(light.success).toBe('#1a7f37')
     expect(dark.success).toBe('oklch(0.696 0.17 162.48)')
   })
@@ -329,7 +329,7 @@ describe('a theme that leaves something out', () => {
 
     expect(colors.card).toBe('#ffffff')
     expect(colors.background).toBe('#fff8f0')
-    expect(colors.foreground).not.toBe('#1f2328')
+    expect(colors.foreground).not.toBe('#0d0d0d')
   })
 
   test('an appearance it has no variant for is drawn in the stock look, which its contrast seed has no say over', () => {
@@ -348,8 +348,8 @@ describe('a theme that leaves something out', () => {
 test('the resolved colors are named as the CSS variables the app draws with', () => {
   const variables = cssVariables(resolveTheme(STOCK_THEME, 'dark'))
 
-  expect(variables['--card']).toBe('#1c1f24')
-  expect(variables['--muted-foreground']).toBe('#969da8')
+  expect(variables['--card']).toBe('#1e212e')
+  expect(variables['--muted-foreground']).toBe('#979cb3')
   for (const role of COLOR_ROLES) expect(variables[`--${role.name}`]).toBeDefined()
 })
 

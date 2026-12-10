@@ -6,7 +6,13 @@ import {
   type ThemeAppearance,
   type ThemeProblem,
 } from '@etlo/theme'
-import { readAppearance, saveAppearance, type Appearance, type AppearanceStorage } from './appearance'
+import {
+  DEFAULT_APPEARANCE,
+  readAppearance,
+  saveAppearance,
+  type Appearance,
+  type AppearanceStorage,
+} from './appearance'
 
 export interface ThemeChoices {
   appearance: Appearance
@@ -15,8 +21,14 @@ export interface ThemeChoices {
   themeCss: boolean
 }
 
+export const STOCK_DARK_NAME = 'Obsidian & Iris'
+
+export function themeDisplayName(theme: Pick<Theme, 'id' | 'name'>, appearance: ThemeAppearance): string {
+  return theme.id === STOCK_THEME.id && appearance === 'dark' ? STOCK_DARK_NAME : theme.name
+}
+
 export const DEFAULT_CHOICES: ThemeChoices = {
-  appearance: 'system',
+  appearance: DEFAULT_APPEARANCE,
   light: undefined,
   dark: undefined,
   themeCss: true,
@@ -128,7 +140,10 @@ export function themeChoicesFrom(value: unknown): ThemeChoices {
   const held = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
   const { appearance, light, dark, themeCss } = held
   return {
-    appearance: appearance === 'light' || appearance === 'dark' ? appearance : 'system',
+    appearance:
+      appearance === 'system' || appearance === 'light' || appearance === 'dark'
+        ? appearance
+        : DEFAULT_CHOICES.appearance,
     light: isThemeId(light) ? light : undefined,
     dark: isThemeId(dark) ? dark : undefined,
     themeCss: themeCss !== false,

@@ -32,6 +32,15 @@ test('a choice of System made after the carry-over is not undone by the old key'
   saveAppearance(page.storage, 'system')
 
   expect(readAppearance(page.storage)).toBe('system')
+  expect(page.entries()).toEqual({ 'etlo:appearance': 'system' })
+})
+
+test('choosing the default Dark appearance leaves no key behind', () => {
+  const page = pageStorage({ 'etlo:appearance': 'light' })
+
+  saveAppearance(page.storage, 'dark')
+
+  expect(readAppearance(page.storage)).toBe('dark')
   expect(page.entries()).toEqual({})
 })
 
@@ -49,8 +58,15 @@ interface FirstPaint {
 }
 
 const FIRST_PAINTS: FirstPaint[] = [
-  { name: 'nothing saved, light system', stored: {}, systemDark: false, dark: false },
-  { name: 'nothing saved, dark system', stored: {}, systemDark: true, dark: true },
+  { name: 'nothing saved, light system defaults to Dark', stored: {}, systemDark: false, dark: true },
+  { name: 'nothing saved, dark system defaults to Dark', stored: {}, systemDark: true, dark: true },
+  {
+    name: 'System on a light system',
+    stored: { 'etlo:appearance': 'system' },
+    systemDark: false,
+    dark: false,
+  },
+  { name: 'System on a dark system', stored: { 'etlo:appearance': 'system' }, systemDark: true, dark: true },
   { name: 'Dark on a light system', stored: { 'etlo:appearance': 'dark' }, systemDark: false, dark: true },
   { name: 'Light on a dark system', stored: { 'etlo:appearance': 'light' }, systemDark: true, dark: false },
   { name: 'Dark under the old key', stored: { 'etlo:theme': 'dark' }, systemDark: false, dark: true },
@@ -62,22 +78,22 @@ const FIRST_PAINTS: FirstPaint[] = [
     dark: false,
   },
   {
-    name: 'an unknown value follows the system',
+    name: 'an unknown value defaults to Dark',
     stored: { 'etlo:appearance': 'sepia' },
-    systemDark: true,
+    systemDark: false,
     dark: true,
   },
   {
-    name: 'an unknown old value follows the system',
+    name: 'an unknown old value defaults to Dark',
     stored: { 'etlo:theme': 'sepia' },
     systemDark: false,
-    dark: false,
+    dark: true,
   },
   {
     name: 'an unknown value is not replaced by the old key',
-    stored: { 'etlo:appearance': 'sepia', 'etlo:theme': 'dark' },
+    stored: { 'etlo:appearance': 'sepia', 'etlo:theme': 'light' },
     systemDark: false,
-    dark: false,
+    dark: true,
   },
 ]
 
@@ -115,8 +131,8 @@ describe('the first paint', () => {
     })
   }
 
-  test('the boot script follows the system when storage is unavailable', () => {
-    expect(bootScript({ stored: {}, systemDark: true }, true)).toEqual({ dark: true, colors: {} })
+  test('the boot script defaults to Dark when storage is unavailable', () => {
+    expect(bootScript({ stored: {}, systemDark: false }, true)).toEqual({ dark: true, colors: {} })
   })
 })
 
@@ -135,7 +151,8 @@ function keptCopy(light: Theme, dark: Theme, moreContrast = false) {
 
 describe('the first paint’s colors', () => {
   test('the boot script sets what the resolver gave the light theme on a light page', () => {
-    const boot = bootScript({ stored: keptCopy(WARM, STOCK_THEME), systemDark: false })
+    const stored = { ...keptCopy(WARM, STOCK_THEME), 'etlo:appearance': 'light' }
+    const boot = bootScript({ stored, systemDark: false })
 
     expect(boot).toEqual({ dark: false, colors: cssVariables(resolveTheme(WARM, 'light')) })
     expect(boot.colors['--card']).toBe('#fff8f0')
@@ -151,7 +168,8 @@ describe('the first paint’s colors', () => {
   })
 
   test('with "increase contrast" on, the copy is what the resolver gave with more contrast', () => {
-    const boot = bootScript({ stored: keptCopy(STOCK_THEME, STOCK_THEME, true), systemDark: false })
+    const stored = { ...keptCopy(STOCK_THEME, STOCK_THEME, true), 'etlo:appearance': 'light' }
+    const boot = bootScript({ stored, systemDark: false })
 
     expect(boot.colors).toEqual(cssVariables(resolveTheme(STOCK_THEME, 'light', { moreContrast: true })))
     expect(boot.colors['--muted-foreground']).not.toBe(
@@ -186,7 +204,7 @@ describe('the first paint’s colors', () => {
       windowColor(resolveTheme(STOCK_THEME, 'light')),
       windowColor(resolveTheme(STOCK_THEME, 'dark')),
     ])
-    expect(frames).toEqual(['#f6f8fa', '#0d0f12'])
+    expect(frames).toEqual(['#fbfbfb', '#0e0f15'])
   })
 
   test('the boot script sets only CSS variables, and only to text', () => {

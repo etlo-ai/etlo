@@ -168,27 +168,27 @@
      and Etlo's violet agent accent. */
   color-scheme: light;
   --background: #ffffff;
-  --foreground: #1f2328;
+  --foreground: #0d0d0d;
   --card: #ffffff;
-  --card-foreground: #1f2328;
+  --card-foreground: #0d0d0d;
   --popover: #ffffff;
-  --popover-foreground: #1f2328;
-  --primary: #1f2328;
+  --popover-foreground: #0d0d0d;
+  --primary: #0d0d0d;
   --primary-foreground: #ffffff;
-  --secondary: #f6f6f6;
-  --secondary-foreground: #1f2328;
-  --muted: #eef0f2;
-  --muted-foreground: #656d76;
-  --accent: #f6f7f8;
-  --accent-foreground: #1f2328;
+  --secondary: #f7f7f7;
+  --secondary-foreground: #0d0d0d;
+  --muted: #f5f5f5;
+  --muted-foreground: #595959;
+  --accent: #f7f7f7;
+  --accent-foreground: #0d0d0d;
   --destructive: #cf222e;
-  --border: #e4e5e5;
-  --input: #e4e5e5;
+  --border: #ebebeb;
+  --input: #e5e5e5;
   /* Text fields don't get a focus ring: their border darkens instead
      (hover a touch, focus clearly). */
-  --input-hover: #cfd3d7;
-  --input-focus: #6e7781;
-  --ring: #6e7781;
+  --input-hover: #d4d4d4;
+  --input-focus: #595959;
+  --ring: #595959;
   /* Slightly deeper and less saturated than the dark-mode set, so lines and
      small marks hold up on white without shouting. The default palette,
      validated against the card (the chart roles in packages/theme). */
@@ -234,14 +234,14 @@
   --font-interface: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
   --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --font-headings: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
-  --sidebar: #f6f8fa;
-  --sidebar-foreground: #1f2328;
-  --sidebar-primary: #1f2328;
+  --sidebar: #fbfbfb;
+  --sidebar-foreground: #0d0d0d;
+  --sidebar-primary: #0d0d0d;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eceef0;
-  --sidebar-accent-foreground: #1f2328;
-  --sidebar-border: #e4e5e5;
-  --sidebar-ring: #6e7781;
+  --sidebar-accent: #f2f2f2;
+  --sidebar-accent-foreground: #0d0d0d;
+  --sidebar-border: #ebebeb;
+  --sidebar-ring: #595959;
   /* Light status roles paired with Etlo's violet agent/syncing accent. */
   --destructive-foreground: #cf222e;
   --success: #1a7f37;
@@ -250,7 +250,7 @@
   --info-foreground: #8a4fff;
   --warning: #9a6700;
   --warning-foreground: #9a6700;
-  --invert: #1f2328;
+  --invert: #0d0d0d;
   --invert-foreground: #ffffff;
   /* Code blocks and the SQL editor (packages/theme/src/roles/code.ts): light syntax highlighting colors. */
   --code: #ffffff;
@@ -267,17 +267,17 @@
   --link: #0969da;
   --overlay: oklch(0 0 0 / 30%);
   /* The outline round a menu, popover, dialog or card: opaque, so it is one color over the sidebar or the page. */
-  --popover-outline: #e9e9ea;
+  --popover-outline: #e8e8e8;
   /* The New chat button, raised off the sidebar (app-sidebar.tsx). */
-  --sidebar-raised: #eceef0;
-  --sidebar-raised-hover: #e5e8eb;
-  --sidebar-raised-border: #e4e5e5;
+  --sidebar-raised: #f4f4f4;
+  --sidebar-raised-hover: #ededed;
+  --sidebar-raised-border: #ebebeb;
   /* A chart's axis labels and grid lines. */
-  --chart-axis: #656d76;
-  --chart-grid: #e4e5e580;
+  --chart-axis: #595959;
+  --chart-grid: #ebebeb80;
   /* A person's own message in the chat. */
-  --message: #f6f8fa;
-  --message-foreground: #1f2328;
+  --message: #f5f5f5;
+  --message-foreground: #0d0d0d;
   /* The dashboard editor's frames: the arc round an agent's change, and the mat round a selected block. */
   --agent-arc: #2a1d94;
   --frame-halo: #f1eeff;
@@ -287,32 +287,32 @@
   color-scheme: dark;
   --chart-extra-l: 0.68;
   --chart-goal: oklch(0.76 0.2 355);
-  --background: #121417;
-  --foreground: #f2f4f7;
-  --card: #1c1f24;
-  --card-foreground: #f2f4f7;
-  --popover: #22262c;
-  --popover-foreground: #f2f4f7;
-  --primary: #eceff3;
-  --primary-foreground: #121417;
-  --secondary: #272b31;
-  --secondary-foreground: #f2f4f7;
-  --muted: #272b31;
-  --muted-foreground: #969da8;
-  --accent: #272b31;
-  --accent-foreground: #f2f4f7;
+  --background: #14161f;
+  --foreground: #edf0f7;
+  --card: #1e212e;
+  --card-foreground: #edf0f7;
+  --popover: #252838;
+  --popover-foreground: #edf0f7;
+  --primary: #8ea0ff;
+  --primary-foreground: #0f1221;
+  --secondary: #2a2e3f;
+  --secondary-foreground: #edf0f7;
+  --muted: #2a2e3f;
+  --muted-foreground: #979cb3;
+  --accent: #2a2e3f;
+  --accent-foreground: #edf0f7;
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --input-hover: oklch(1 0 0 / 25%);
   --input-focus: oklch(1 0 0 / 35%);
-  --ring: #6e7681;
+  --ring: #8ea0ff;
   /* The default palette's dark steps. */
-  --chart-1: #5a9cff;
-  --chart-2: #3bc896;
-  --chart-3: #e6ac45;
-  --chart-4: #b185ff;
-  --chart-5: #ef6f8c;
+  --chart-1: #8498ff;
+  --chart-2: #4fd1b5;
+  --chart-3: #ebb562;
+  --chart-4: #6ec2f7;
+  --chart-5: #e37fa4;
   --palette-ocean-1: #72dee4;
   --palette-ocean-2: #3fbfcc;
   --palette-ocean-3: #059eb1;
@@ -322,7 +322,7 @@
   --palette-sunset-2: #d54baa;
   --palette-sunset-3: #c38608;
   --palette-sunset-4: #955fd8;
-  --palette-sunset-5: #ce154b;
+  --palette-sunset-5: #ff95a0;
   --palette-forest-1: #a1e077;
   --palette-forest-2: #75c568;
   --palette-forest-3: #44aa5a;
@@ -338,14 +338,14 @@
   --palette-neon-3: #08a6ba;
   --palette-neon-4: #df7407;
   --palette-neon-5: #a083ff;
-  --sidebar: #0d0f12;
-  --sidebar-foreground: #f2f4f7;
-  --sidebar-primary: #eceff3;
-  --sidebar-primary-foreground: #121417;
-  --sidebar-accent: #272b31;
-  --sidebar-accent-foreground: #f2f4f7;
+  --sidebar: #0e0f15;
+  --sidebar-foreground: #edf0f7;
+  --sidebar-primary: #8ea0ff;
+  --sidebar-primary-foreground: #0f1221;
+  --sidebar-accent: #2a2e3f;
+  --sidebar-accent-foreground: #edf0f7;
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: #6e7681;
+  --sidebar-ring: #8ea0ff;
   /* Tailwind's emerald-500, violet-500, yellow-500 and -600, neutral-700 and -50; "Syncing…" is violet-500 made
      lighter, to read as text. */
   --destructive-foreground: oklch(0.704 0.191 22.216);
@@ -355,8 +355,8 @@
   --info-foreground: #a07dff;
   --warning: oklch(0.795 0.184 86.047);
   --warning-foreground: oklch(0.815 0.165 84);
-  --invert: #f2f4f7;
-  --invert-foreground: #0d0f12;
+  --invert: #edf0f7;
+  --invert-foreground: #0e0f15;
   /* Dark syntax highlighting colors, on the page's color lifted as a code block's fill was. */
   --code: #151515;
   --code-foreground: #e1e4e8;
@@ -368,16 +368,16 @@
   --code-tag: #85e89d;
   --code-variable: #ffab70;
   --code-invalid: #fdaeb7;
-  --link: #6ea8ff;
+  --link: #9eaeff;
   --overlay: oklch(0 0 0 / 40%);
-  --popover-outline: #383b41;
+  --popover-outline: #393c4b;
   --sidebar-raised: oklch(1 0 0 / 5%);
   --sidebar-raised-hover: oklch(1 0 0 / 7%);
   --sidebar-raised-border: oklch(1 0 0 / 10%);
-  --chart-axis: #a0a7b2;
+  --chart-axis: #a5aac0;
   --chart-grid: oklch(1 0 0 / 5%);
-  --message: #272b31;
-  --message-foreground: #f2f4f7;
+  --message: #2f3345;
+  --message-foreground: #edf0f7;
   --agent-arc: #ddd8ff;
   --frame-halo: oklch(0.606 0.25 292.717 / 8%);
 }
@@ -655,14 +655,14 @@
 /*
  * macOS native sidebar vibrancy (electron/main.ts): when the desktop window is transparent behind `vibrancy: 'sidebar'`
  * and no custom theme backdrop is active, paint a single translucent wash of `--sidebar` on the outer shell
- * (86% light / 88% dark) and leave body + inset sidebar-inner transparent so the wash is never doubled.
+ * (96% light / 88% dark) and leave body + inset sidebar-inner transparent so the wash is never doubled.
  */
 :root[data-vibrancy]:not([data-backdrop]),
 :root[data-vibrancy]:not([data-backdrop]) body {
   background-color: transparent;
 }
 :root[data-vibrancy]:not([data-backdrop]) [data-slot="sidebar-wrapper"] {
-  background-color: color-mix(in srgb, var(--sidebar) 86%, transparent);
+  background-color: color-mix(in srgb, var(--sidebar) 96%, transparent);
 }
 :root.dark[data-vibrancy]:not([data-backdrop]) [data-slot="sidebar-wrapper"] {
   background-color: color-mix(in srgb, var(--sidebar) 88%, transparent);

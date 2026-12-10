@@ -182,8 +182,8 @@ describe('remoteLook', () => {
     }
   })
 
-  test('with no theme picked, the page is drawn in the stock look', () => {
+  test('with default choices, dark mode draws Obsidian & Iris', () => {
     const state: ThemesState = { themes: [], unreadable: [], choices: DEFAULT_CHOICES, imageStamps: {} }
-    expect(declarations(remoteLook(state, { dark: true }).css)['--sidebar']).toBe('#0d0f12 !important')
+    expect(declarations(remoteLook(state, { dark: true }).css)['--sidebar']).toBe('#0e0f15 !important')
   })
 })

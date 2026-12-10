@@ -83,8 +83,8 @@ test('every built-in theme but the stock look draws its charts in five colors of
 })
 
 test('a window opens in the color of the frame the page is set in, as a hex color', () => {
-  expect(windowColor(resolveTheme(STOCK_THEME, 'light'))).toBe('#f6f8fa')
-  expect(windowColor(resolveTheme(STOCK_THEME, 'dark'))).toBe('#0d0f12')
+  expect(windowColor(resolveTheme(STOCK_THEME, 'light'))).toBe('#fbfbfb')
+  expect(windowColor(resolveTheme(STOCK_THEME, 'dark'))).toBe('#0e0f15')
 
   const clay = BUILT_IN_THEMES.find((theme) => theme.id === 'clay')!
   for (const appearance of APPEARANCES) {

@@ -66,9 +66,9 @@ test('the old files go, and nothing else', () => {
   expect(readdirSync(folder)).toEqual(['connections.json'])
 })
 
-test('a window opens in the stock look’s frame color until a theme is picked', () => {
-  expect(windowBackground(DEFAULT_CHOICES, BUILT_IN_THEMES, false)).toBe('#f6f8fa')
-  expect(windowBackground(DEFAULT_CHOICES, BUILT_IN_THEMES, true)).toBe('#0d0f12')
+test('a window opens in the default theme’s frame color until a theme is picked', () => {
+  expect(windowBackground(DEFAULT_CHOICES, BUILT_IN_THEMES, false)).toBe('#fbfbfb')
+  expect(windowBackground(DEFAULT_CHOICES, BUILT_IN_THEMES, true)).toBe('#0e0f15')
 })
 
 test('a window opens in the picked theme’s frame color, for the appearance being drawn', () => {
@@ -82,7 +82,7 @@ test('a window opens in the picked theme’s frame color, for the appearance bei
 
   const lightOnly: ThemeChoices = { appearance: 'system', light: 'clay', dark: 'etlo', themeCss: true }
   expect(windowBackground(lightOnly, BUILT_IN_THEMES, false)).toBe(frame(false))
-  expect(windowBackground(lightOnly, BUILT_IN_THEMES, true)).toBe('#0d0f12')
+  expect(windowBackground(lightOnly, BUILT_IN_THEMES, true)).toBe('#0e0f15')
 })
 
 test('a window opens in the frame color of a theme of the person’s own', () => {
@@ -101,7 +101,7 @@ test('a window opens in the frame color of a theme of the person’s own', () =>
 
 test('a picked theme the app doesn’t have opens the window in the stock look', () => {
   const gone: ThemeChoices = { appearance: 'dark', light: 'gone', dark: 'gone', themeCss: true }
-  expect(windowBackground(gone, BUILT_IN_THEMES, true)).toBe('#0d0f12')
+  expect(windowBackground(gone, BUILT_IN_THEMES, true)).toBe('#0e0f15')
 })
 
 test('the native menu turns theme CSS off, and on again, leaving the theme picked', () => {

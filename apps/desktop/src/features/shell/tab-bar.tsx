@@ -304,6 +304,8 @@ function SortableTab({
       onAuxClick={onAuxClick}
       className={cn(
         'group/tab relative shrink-0',
+        'not-data-[selected]:hover:bg-sidebar-hover not-data-[selected]:active:bg-sidebar-accent',
+        'data-[selected]:bg-background data-[selected]:shadow-[inset_0_0_0_1px_var(--sidebar-border)] dark:data-[selected]:bg-muted dark:data-[selected]:shadow-none',
         tab.pinned ? 'w-7.5 justify-center' : 'max-w-52 min-w-28',
         isDragging && 'z-(--z-sticky)',
       )}

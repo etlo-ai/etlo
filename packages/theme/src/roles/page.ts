@@ -12,7 +12,7 @@ export const PAGE_ROLES = [
     name: 'background',
     kind: 'surface',
     fromSeeds: page,
-    stock: { light: '#ffffff', dark: '#121417' },
+    stock: { light: '#ffffff', dark: '#14161f' },
   },
   {
     name: 'foreground',
@@ -20,13 +20,13 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover', 'muted', 'secondary', 'accent'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
   {
     name: 'card',
     kind: 'surface',
     fromSeeds: raised,
-    stock: { light: '#ffffff', dark: '#1c1f24' },
+    stock: { light: '#ffffff', dark: '#1e212e' },
   },
   {
     name: 'card-foreground',
@@ -34,13 +34,13 @@ export const PAGE_ROLES = [
     on: ['card'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
   {
     name: 'popover',
     kind: 'surface',
     fromSeeds: floating,
-    stock: { light: '#ffffff', dark: '#22262c' },
+    stock: { light: '#ffffff', dark: '#252838' },
   },
   {
     name: 'popover-foreground',
@@ -48,13 +48,13 @@ export const PAGE_ROLES = [
     on: ['popover'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
   {
     name: 'primary',
     kind: 'surface',
     fromSeeds: accent,
-    stock: { light: '#1f2328', dark: '#eceff3' },
+    stock: { light: '#0d0d0d', dark: '#8ea0ff' },
   },
   {
     name: 'primary-foreground',
@@ -62,13 +62,13 @@ export const PAGE_ROLES = [
     on: ['primary'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#ffffff', dark: '#121417' },
+    stock: { light: '#ffffff', dark: '#0f1221' },
   },
   {
     name: 'secondary',
     kind: 'surface',
     fromSeeds: fill,
-    stock: { light: '#f6f6f6', dark: '#272b31' },
+    stock: { light: '#f7f7f7', dark: '#2a2e3f' },
   },
   {
     name: 'secondary-foreground',
@@ -76,13 +76,13 @@ export const PAGE_ROLES = [
     on: ['secondary'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
   {
     name: 'muted',
     kind: 'surface',
     fromSeeds: fill,
-    stock: { light: '#eef0f2', dark: '#272b31' },
+    stock: { light: '#f5f5f5', dark: '#2a2e3f' },
   },
   {
     name: 'muted-foreground',
@@ -90,13 +90,13 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover', 'sidebar', 'muted', 'secondary', 'accent', 'sidebar-accent'],
     contrast: CONTRAST.text,
     fromSeeds: dimText({ onLight: 0.5, onDark: 0.563 }),
-    stock: { light: '#656d76', dark: '#969da8' },
+    stock: { light: '#595959', dark: '#979cb3' },
   },
   {
     name: 'accent',
     kind: 'surface',
     fromSeeds: surface({ onLight: -0.04, onDark: 0.124 }),
-    stock: { light: '#f6f7f8', dark: '#272b31' },
+    stock: { light: '#f7f7f7', dark: '#2a2e3f' },
   },
   {
     name: 'accent-foreground',
@@ -104,7 +104,7 @@ export const PAGE_ROLES = [
     on: ['accent'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
   {
     name: 'border',
@@ -112,7 +112,7 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover'],
     contrast: CONTRAST.asPicked,
     fromSeeds: line({ onLight: 0.09, onDark: 0.1 }),
-    stock: { light: '#e4e5e5', dark: 'oklch(1 0 0 / 10%)' },
+    stock: { light: '#ebebeb', dark: 'oklch(1 0 0 / 10%)' },
   },
   {
     name: 'input',
@@ -120,7 +120,7 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover'],
     contrast: CONTRAST.asPicked,
     fromSeeds: line({ onLight: 0.115, onDark: 0.15 }),
-    stock: { light: '#e4e5e5', dark: 'oklch(1 0 0 / 15%)' },
+    stock: { light: '#e5e5e5', dark: 'oklch(1 0 0 / 15%)' },
   },
   {
     name: 'input-hover',
@@ -128,7 +128,7 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover'],
     contrast: CONTRAST.asPicked,
     fromSeeds: line({ onLight: 0.19, onDark: 0.25 }),
-    stock: { light: '#cfd3d7', dark: 'oklch(1 0 0 / 25%)' },
+    stock: { light: '#d4d4d4', dark: 'oklch(1 0 0 / 25%)' },
   },
   {
     name: 'input-focus',
@@ -136,7 +136,7 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover'],
     contrast: CONTRAST.asPicked,
     fromSeeds: line({ onLight: 0.42, onDark: 0.35 }),
-    stock: { light: '#6e7781', dark: 'oklch(1 0 0 / 35%)' },
+    stock: { light: '#595959', dark: 'oklch(1 0 0 / 35%)' },
   },
   {
     name: 'ring',
@@ -144,7 +144,7 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover'],
     contrast: CONTRAST.asPicked,
     fromSeeds: accent,
-    stock: { light: '#6e7781', dark: '#6e7681' },
+    stock: { light: '#595959', dark: '#8ea0ff' },
   },
   {
     name: 'link',
@@ -152,7 +152,7 @@ export const PAGE_ROLES = [
     on: ['background', 'card', 'popover', 'muted'],
     contrast: CONTRAST.text,
     fromSeeds: accent,
-    stock: { light: '#0969da', dark: '#6ea8ff' },
+    stock: { light: '#0969da', dark: '#9eaeff' },
   },
   {
     name: 'overlay',
@@ -168,6 +168,6 @@ export const PAGE_ROLES = [
     on: ['popover', 'card'],
     contrast: CONTRAST.asPicked,
     fromSeeds: opaqueLine({ onLight: 0.1, onDark: 0.1 }),
-    stock: { light: '#e9e9ea', dark: '#383b41' },
+    stock: { light: '#e8e8e8', dark: '#393c4b' },
   },
 ] as const satisfies readonly ColorRole[]

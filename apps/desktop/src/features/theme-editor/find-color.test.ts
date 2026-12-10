@@ -26,20 +26,14 @@ describe('naming the roles that draw what was clicked', () => {
   })
 
   test('with no class naming one, every surface of that color is named for a fill', () => {
-    const [fill] = findColors([color('fill', '#272b31', 'flex gap-2')], DARK)
-    expect(fill!.roles.map((use) => use.role)).toEqual([
-      'secondary',
-      'muted',
-      'accent',
-      'sidebar-accent',
-      'message',
-    ])
+    const [fill] = findColors([color('fill', '#2a2e3f', 'flex gap-2')], DARK)
+    expect(fill!.roles.map((use) => use.role)).toEqual(['secondary', 'muted', 'accent', 'sidebar-accent'])
     expect(fill!.sameColor).toEqual([])
   })
 
   test('a fill at part of its opacity says how much, through the classes a component writes', () => {
     const [fill] = findColors(
-      [color('fill', 'rgb(39 43 49 / 0.6)', 'hover:bg-sidebar-accent data-active:bg-sidebar-accent/60!')],
+      [color('fill', 'rgb(42 46 63 / 0.6)', 'hover:bg-sidebar-accent data-active:bg-sidebar-accent/60!')],
       DARK,
     )
     expect(fill!.roles).toEqual([{ role: 'sidebar-accent', share: expect.closeTo(0.6, 3) }])
@@ -47,7 +41,7 @@ describe('naming the roles that draw what was clicked', () => {
 
   test('text takes the role its nearest element names', () => {
     const [text] = findColors(
-      [color('text', '#1f2328', 'font-medium', 'text-popover-foreground', 'text-foreground')],
+      [color('text', '#0d0d0d', 'font-medium', 'text-popover-foreground', 'text-foreground')],
       LIGHT,
     )
     expect(text!.roles).toEqual([{ role: 'popover-foreground', share: 1 }])
@@ -129,7 +123,7 @@ describe('marking where a role is drawn', () => {
     const card = [color('fill', 'oklch(1 0 0)', 'bg-card')]
     expect(drawsIn(card, 'card', LIGHT)).toBe(true)
     expect(drawsIn(card, 'popover', LIGHT)).toBe(false)
-    expect(drawsIn([color('fill', 'rgba(238, 240, 242, 0.5)', 'bg-muted/50')], 'muted', LIGHT)).toBe(true)
+    expect(drawsIn([color('fill', 'rgba(245, 245, 245, 0.5)', 'bg-muted/50')], 'muted', LIGHT)).toBe(true)
     expect(drawsIn([color('fill', 'rgb(18, 52, 86)')], 'muted', LIGHT)).toBe(false)
   })
 })

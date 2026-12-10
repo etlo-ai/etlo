@@ -9,7 +9,7 @@ import { SettingsGroup, SettingsRow } from '~/features/settings/settings-row'
 import { YourThemes } from '~/features/settings/your-themes'
 import type { Appearance } from '~shared/appearance'
 import { desktop } from '~/lib/desktop'
-import { themeOptions } from '~shared/theme-choices'
+import { themeDisplayName, themeOptions } from '~shared/theme-choices'
 import {
   APPEARANCE_OPTIONS,
   setAppearance,
@@ -48,7 +48,7 @@ function ThemePicker({ appearance, label }: { appearance: ThemeAppearance; label
             className="ring-offset-card group-data-pressed/theme:ring-foreground aspect-[8/5] w-full ring-offset-2 group-data-pressed/theme:ring-2"
           />
           <span className="text-muted-foreground group-data-pressed/theme:text-foreground px-0.5 text-xs font-medium">
-            {theme.name}
+            {themeDisplayName(theme, appearance)}
           </span>
         </ToggleGroupItem>
       ))}
