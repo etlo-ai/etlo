@@ -42,7 +42,6 @@ const USAGE = `bun run agent:scenarios [--provider claude|codex] [--only <nameâ€
 Runs the in-app agent on each scenario's prompt with a real model, against a fake API on this machine, and reports
 which of the scenario's checks held. It spends tokens: with --provider claude (default) on ANTHROPIC_API_KEY when set
 or Claude Code sign-in; with --provider codex on OPENAI_API_KEY when set or ChatGPT/Codex sign-in.
-docs/agents/agent-scenarios.md says when to run it and how to read the report.
 
   --provider <p>  model provider: claude (default) or codex
   --only <nameâ€¦>  run these scenarios only

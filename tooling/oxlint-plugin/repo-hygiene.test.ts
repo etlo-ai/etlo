@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { ENGINE_LAYER_ALLOWED } from './engine-layers.ts'
 import { DEFAULT_AVOIDED_TERMS, avoidedTerms } from './glossary-terms.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '../..')
@@ -146,5 +147,17 @@ describe('executable repo hygiene invariants', () => {
       .flatMap((item) => item.files ?? [])
       .filter((pattern) => pattern === 'apps/desktop/src/hooks/**' || pattern === 'apps/desktop/src/lib/**')
     expect(badWildcards).toEqual([])
+  })
+
+  test('engine-layers oxlint rule stays in sync with packages/engine/src/layers.test.ts', () => {
+    const layersSource = readFileSync(resolve(REPO_ROOT, 'packages/engine/src/layers.test.ts'), 'utf8')
+    const match = /const ALLOWED: Record<string, string\[\]> = (\{[\s\S]*?\n\})/.exec(layersSource)
+    expect(match).not.toBeNull()
+    const json = (match?.[1] ?? '{}')
+      .replaceAll("'", '"')
+      .replaceAll(/^(\s*)([a-zA-Z0-9_-]+):/gm, '$1"$2":')
+      .replaceAll(/,(\s*[}\]])/g, '$1')
+    const parsed = JSON.parse(json) as Record<string, string[]>
+    expect(ENGINE_LAYER_ALLOWED).toEqual(parsed)
   })
 })

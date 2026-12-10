@@ -7,7 +7,7 @@ const SHARED = 'shared'
 const TOP = new Set(['http', 'startup', 'testing'])
 const CONNECTOR_SIDE = new Set(['shared/net.ts'])
 
-const ALLOWED: Record<string, readonly string[]> = {
+export const ENGINE_LAYER_ALLOWED: Record<string, readonly string[]> = {
   auth: [],
   db: [],
   workspace: ['auth', 'db'],
@@ -25,6 +25,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   agent: ['auth', 'dashboards', 'db', 'query', 'sync', 'workspace', 'engine.ts'],
   mcp: ['auth', 'db', 'query', 'sync', 'workspace', 'engine.ts'],
 }
+
+const ALLOWED = ENGINE_LAYER_ALLOWED
 
 const TYPES_ONLY: Record<string, readonly string[]> = {
   agent: ['dashboards'],
