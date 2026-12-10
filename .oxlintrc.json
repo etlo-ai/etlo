@@ -968,6 +968,11 @@
       "rules": { "etlo/no-runtime-imports-in-shared": "off" }
     },
     {
+      // Engine subfolder layering (matches packages/engine/src/layers.test.ts) checked statically by oxlint.
+      "files": ["packages/engine/src/**/*.ts"],
+      "rules": { "etlo/engine-layer-boundaries": "error" }
+    },
+    {
       // Tests, fixtures, harnesses, mocks, and scripts may import test support modules.
       "files": [
         "**/*.test.ts",

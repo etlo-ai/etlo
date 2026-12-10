@@ -16,6 +16,7 @@ import type {
 import { AGENT_RULES } from './agent-rules.ts'
 import { BOUNDARY_RULES, moduleSourceVisitors } from './boundary-rules.ts'
 import { designValues } from './design-values.ts'
+import { engineLayerBoundaries } from './engine-layers.ts'
 import { etloIcons } from './etlo-icons.ts'
 import { HELD_RULES } from './held-rules.ts'
 import { keymapOwner } from './keymap-owner.ts'
@@ -487,6 +488,7 @@ export default {
     'keymap-owner': keymapOwner,
     'type-scale': typeScale,
     'design-values': designValues,
+    'engine-layer-boundaries': engineLayerBoundaries,
     'etlo-icons': etloIcons,
     'ui-components': uiComponents,
     ...AGENT_RULES,

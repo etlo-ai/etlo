@@ -2,6 +2,7 @@ import { NO_COMMENTS_MESSAGE } from './index.ts'
 import { cases as agentRules } from './agent-rules.cases.ts'
 import { cases as boundaryRules } from './boundary-rules.cases.ts'
 import { cases as designValues } from './design-values.cases.ts'
+import { cases as engineLayers } from './engine-layers.cases.ts'
 import { cases as etloIcons } from './etlo-icons.cases.ts'
 import { cases as glossaryTerms } from './glossary-terms.cases.ts'
 import { cases as keymapOwner } from './keymap-owner.cases.ts'
@@ -413,6 +414,7 @@ await lintCases(
     ...agentRules,
     ...boundaryRules,
     ...designValues,
+    ...engineLayers,
     ...etloIcons,
     ...glossaryTerms,
     ...keymapOwner,
