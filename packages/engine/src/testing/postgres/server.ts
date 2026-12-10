@@ -183,9 +183,13 @@ function ownerGone(lockDir: string): boolean {
     try {
       return Date.now() - statSync(lockDir).mtimeMs > LOCK_STALE_MS
     } catch {
-      return true
+      return false
     }
   }
+}
+
+function lockRoot(): string {
+  return process.env.ETLO_TEST_RUN_FOLDER || tmpdir()
 }
 
 function tryAcquireLock(lockDir: string): boolean {
@@ -201,7 +205,7 @@ function tryAcquireLock(lockDir: string): boolean {
 }
 
 async function withContainerLock<T>(name: string, work: () => Promise<T>): Promise<T> {
-  const lockDir = join(tmpdir(), `etlo-live-lock-${name}`)
+  const lockDir = join(lockRoot(), `etlo-live-lock-${name}`)
   const deadline = performance.now() + LOCK_WAIT_MS
   while (!tryAcquireLock(lockDir)) {
     if (performance.now() > deadline) {
