@@ -1,11 +1,33 @@
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SQL } from 'bun'
 import type { ReplicationNames, TlsSetting } from '@etlo/connector-sdk'
 import { onCleanup, until } from '../harness.ts'
 
-export const POSTGRES_VERSIONS = ['14', '19'] as const
+const ALL_POSTGRES_VERSIONS = ['14', '19'] as const
 
-type PostgresVersion = (typeof POSTGRES_VERSIONS)[number]
+type PostgresVersion = (typeof ALL_POSTGRES_VERSIONS)[number]
+
+function isPostgresVersion(value: string): value is PostgresVersion {
+  return (ALL_POSTGRES_VERSIONS as readonly string[]).includes(value)
+}
+
+function selectedPostgresVersions(raw = process.env.ETLO_POSTGRES_VERSIONS): readonly PostgresVersion[] {
+  if (!raw?.trim()) return ALL_POSTGRES_VERSIONS
+  const requested = raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  if (requested.length === 0 || !requested.every(isPostgresVersion)) {
+    throw new Error(
+      `ETLO_POSTGRES_VERSIONS is "${raw}"; expected a comma-separated subset of ${ALL_POSTGRES_VERSIONS.join(',')}.`,
+    )
+  }
+  return requested
+}
+
+export const POSTGRES_VERSIONS: readonly PostgresVersion[] = selectedPostgresVersions()
 
 const SUPERUSER_PASSWORD = 'etlo-live-suite'
 
@@ -145,9 +167,62 @@ function longLivedServer(server: Server) {
   return address
 }
 
+const LOCK_POLL_MS = 100
+const LOCK_STALE_MS = 180_000
+const LOCK_WAIT_MS = READY_WITHIN_MS + 60_000
+
+function ownerGone(lockDir: string): boolean {
+  try {
+    const pid = Number(readFileSync(join(lockDir, 'pid'), 'utf8').trim())
+    if (!Number.isInteger(pid) || pid <= 0) return false
+    process.kill(pid, 0)
+    return false
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ESRCH') return true
+    try {
+      return Date.now() - statSync(lockDir).mtimeMs > LOCK_STALE_MS
+    } catch {
+      return true
+    }
+  }
+}
+
+function tryAcquireLock(lockDir: string): boolean {
+  try {
+    mkdirSync(lockDir)
+    writeFileSync(join(lockDir, 'pid'), `${process.pid}\n`)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    if (ownerGone(lockDir)) rmSync(lockDir, { recursive: true, force: true })
+    return false
+  }
+}
+
+async function withContainerLock<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const lockDir = join(tmpdir(), `etlo-live-lock-${name}`)
+  const deadline = performance.now() + LOCK_WAIT_MS
+  while (!tryAcquireLock(lockDir)) {
+    if (performance.now() > deadline) {
+      throw new Error(`Timed out waiting for container startup lock ${lockDir}.`)
+    }
+    await Bun.sleep(LOCK_POLL_MS)
+  }
+  try {
+    return await work()
+  } finally {
+    rmSync(lockDir, { recursive: true, force: true })
+  }
+}
+
 async function startedServer(server: Server): Promise<Address> {
   await requireDocker()
   const name = containerOf(server)
+  return withContainerLock(name, () => ensureServerRunning(server, name))
+}
+
+async function ensureServerRunning(server: Server, name: string): Promise<Address> {
   const wanted = configLabel(server)
   const found = await docker([
     'inspect',

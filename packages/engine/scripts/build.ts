@@ -38,7 +38,6 @@ const engineBuild = Bun.spawn(
   ],
   { cwd: root, stdio: ['inherit', 'inherit', 'inherit'] },
 )
-if ((await engineBuild.exited) !== 0) process.exit(1)
 
 const connectorBuild = Bun.spawn(
   [
@@ -58,11 +57,15 @@ const connectorBuild = Bun.spawn(
   ],
   { cwd: root, stdio: ['inherit', 'inherit', 'inherit'] },
 )
-if ((await connectorBuild.exited) !== 0) process.exit(1)
 
 // Bun: the isolated install lets only @duckdb/node-bindings, which depends on it, resolve the platform package.
 const nodeApi = Bun.resolveSync('@duckdb/node-api', root)
 const nodeBindings = Bun.resolveSync('@duckdb/node-bindings', dirname(nodeApi))
 const bindings = dirname(Bun.resolveSync(`${binding}/package.json`, dirname(nodeBindings)))
-await cp(bindings, join(dist, 'node_modules', binding), { recursive: true, dereference: true })
+const [engineExit, connectorExit] = await Promise.all([
+  engineBuild.exited,
+  connectorBuild.exited,
+  cp(bindings, join(dist, 'node_modules', binding), { recursive: true, dereference: true }),
+])
+if (engineExit !== 0 || connectorExit !== 0) process.exit(1)
 console.log(`copied ${binding} → dist/node_modules`)

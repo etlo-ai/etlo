@@ -7,6 +7,7 @@ import { resolveGitCommonDir } from './process-utils'
 import { getOrBuildTestSetup, testSetupKey } from './test-cache'
 import { type JunitReport, planRerun, rerunVerdict, testCases, type TestCase } from './test-rerun'
 import { removeInBackground, RUN_FOLDER_VARIABLE, runFoldersRoot, startRunFolder } from './test-runs'
+import { applyPartitionArgs } from './test-partition'
 
 const MAX_DEFAULT_WORKERS = 8
 
@@ -239,10 +240,12 @@ async function parallelRunThenRerun(
 
 if (import.meta.main) {
   const runFolder = startRunFolder(runFoldersRoot())
-  const cliArgs = process.argv.slice(2)
+  const rawArgs = process.argv.slice(2)
+  const isPartitioned = rawArgs.some((arg) => arg.startsWith('--partition='))
+  const cliArgs = applyPartitionArgs(rawArgs, process.cwd())
   const { domArgs, mainArgs } = splitIsolation(cliArgs)
   const budget = workerBudget(workerCount(process.env.ETLO_TEST_WORKERS), domArgs !== null)
-  const updateTimings = !isChangedRun(cliArgs)
+  const updateTimings = !isChangedRun(cliArgs) && !isPartitioned
   let exitCode = 1
   try {
     const baseEnv: Record<string, string | undefined> = {
