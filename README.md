@@ -1,12 +1,27 @@
-# Etlo
+<p align="center">
+  <img src="apps/desktop/resources/icon.png" width="96" alt="Etlo" />
+</p>
 
-[Website](https://etlo.ai) · [Releases](https://github.com/etlo-ai/etlo/releases) · [Docs](#docs) · [MIT License](LICENSE)
+<h1 align="center">Etlo</h1>
 
-**Local-first BI and analytics built by an agent.** Describe what you want to understand and Etlo's agent connects
-your tools and databases into DuckDB on your machine, writes new connectors when none exist, transforms the data in
-SQL, and builds instant cached dashboards — all as plain, versioned files you can inspect, edit, or undo.
+<p align="center">
+  <strong>Local-first BI and analytics built by an agent.</strong>
+</p>
 
-![Etlo desktop app showing a dashboard, live values, KPI cards, and revenue chart](docs/assets/hero.png)
+<p align="center">
+  <a href="https://github.com/etlo-ai/etlo/releases"><strong>Download</strong></a> ·
+  <a href="https://etlo.ai">Website</a> ·
+  <a href="#docs">Docs</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/hero.png" alt="Etlo desktop app showing a dashboard, live values, KPI cards, and revenue chart" width="100%" />
+</p>
+
+Describe what you want to understand and Etlo's agent connects your tools and databases into DuckDB on your machine,
+writes new connectors when none exist, transforms the data in SQL, and builds instant cached dashboards — all as
+plain, versioned files you can inspect, edit, or undo.
 
 > [!NOTE]
 > Etlo is in early alpha (`0.1.x`). The core local workflow works day-to-day, while workspace schemas, connector
