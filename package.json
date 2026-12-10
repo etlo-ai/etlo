@@ -55,7 +55,7 @@
     "node": ">=22.18"
   },
   "overrides": {
-    "@types/node": "24.19.4"
+    "@types/node": "24.19.5"
   },
   "trustedDependencies": [
     "electron"
@@ -65,7 +65,7 @@
     "@types/bun": "1.4.5",
     "@types/estree": "^1.0.11",
     "fast-check": "^4.11.0",
-    "knip": "^6.53.0",
+    "knip": "^6.55.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
