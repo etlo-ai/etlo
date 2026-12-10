@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { createHmac } from 'node:crypto'
 import { FastSessionVerifier } from './fast-session.ts'
 import { NotAMember } from './principal.ts'
 
 const SECRET = 'test-fast-session-secret-0123456789abcdef'
 
 function sign(token: string, secret = SECRET): string {
-  const sig = createHmac('sha256', secret).update(token).digest('base64')
+  const sig = new Bun.CryptoHasher('sha256', secret).update(token).digest('base64')
   return encodeURIComponent(`${token}.${sig}`)
 }
 

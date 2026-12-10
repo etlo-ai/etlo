@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
   type AcceptedPublication,
   baseUrlOf,
@@ -103,7 +103,7 @@ export class CommunityPublisher {
     const problem = communityHandleProblem(handle)
     if (problem) return { claimed: false, problems: [problem] }
     const token = `etlo_pub_${randomBytes(32).toString('base64url')}`
-    const tokenHash = createHash('sha256').update(token).digest('hex')
+    const tokenHash = new Bun.CryptoHasher('sha256').update(token).digest('hex')
     const { claimCommunityHandle } = await loadCommunitySdk()
     const answer = await claimCommunityHandle(this.workerUrl, handle, tokenHash, {
       fetch: this.reach.fetch,

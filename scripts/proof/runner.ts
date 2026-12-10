@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import type { ProofContext, ProofFn } from '../proof'
 import type { ProofRuntime } from './daemon'
 import { createEngineApi, startMockApi, type MockApiServer } from './helpers'
@@ -165,7 +164,7 @@ async function runOneProofFile(options: {
   }
   const primary = await openPage()
   try {
-    const imported = (await import(pathToFileURL(options.file).href)) as { default?: ProofFn }
+    const imported = (await import(Bun.pathToFileURL(options.file).href)) as { default?: ProofFn }
     if (typeof imported.default !== 'function') {
       throw new Error(`Proof file ${label} must export a default async function (use defineProof).`)
     }

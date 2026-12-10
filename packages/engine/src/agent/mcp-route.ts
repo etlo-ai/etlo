@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { CallToolResult, Tool as McpTool } from '@modelcontextprotocol/server'
 import { errorMessage } from '@etlo/connector-sdk'
 import type { InferUIMessageChunk, Tool, ToolSet } from 'ai'
@@ -51,7 +51,7 @@ type McpHandler = ReturnType<McpSdk['createMcpHandler']>
 const UNAUTHORIZED =
   "Unauthorized: this MCP route takes the bearer token of a running agent turn, and the request carries none that is live. A turn's token stops working when the turn ends."
 
-const hashOf = (token: string) => createHash('sha256').update(token).digest('hex')
+const hashOf = (token: string) => new Bun.CryptoHasher('sha256').update(token).digest('hex')
 
 const textResult = (text: string, isError = false): CallToolResult => ({
   content: [{ type: 'text', text }],

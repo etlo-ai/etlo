@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { connectorFormat, connectorReference } from '@etlo/connector-sdk/declarative'
 import { CONNECTOR_AUTHORING_GUIDE } from './connector-instructions.ts'
 import { SCRAPING_GUIDE } from './site-tools.ts'
@@ -12,7 +11,7 @@ const SCRAPING_TOPIC = {
 let formatValue: string | undefined
 
 export function connectorFormatValue() {
-  formatValue ??= createHash('sha256').update(connectorFormat()).digest('hex').slice(0, 16)
+  formatValue ??= new Bun.CryptoHasher('sha256').update(connectorFormat()).digest('hex').slice(0, 16)
   return formatValue
 }
 

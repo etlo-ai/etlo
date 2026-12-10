@@ -2,7 +2,6 @@ import type { Subprocess } from 'bun'
 import { mkdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { OUTPUT_AFTER_EXIT_MS, readUntilExited, textUntilExited } from './child-output'
 import { resolveGitCommonDir } from './process-utils'
 import { getOrBuildTestSetup, testSetupKey } from './test-cache'
@@ -31,12 +30,14 @@ export function workerBudget(total: number, hasDom: boolean): WorkerBudget {
   return { main: Math.max(1, total - dom), dom }
 }
 
-const ENTRY = fileURLToPath(new URL('../packages/engine/src/testing/connector-entry.ts', import.meta.url))
-const SEED_DEMO = fileURLToPath(new URL('../packages/engine/scripts/seed-demo-workspace.ts', import.meta.url))
+const ENTRY = Bun.fileURLToPath(new URL('../packages/engine/src/testing/connector-entry.ts', import.meta.url))
+const SEED_DEMO = Bun.fileURLToPath(
+  new URL('../packages/engine/scripts/seed-demo-workspace.ts', import.meta.url),
+)
 
 const SSH2_NATIVE_ADDON = 'cpu-features'
 
-const PRELOAD = fileURLToPath(new URL('./test-preload.ts', import.meta.url))
+const PRELOAD = Bun.fileURLToPath(new URL('./test-preload.ts', import.meta.url))
 
 const SUMMARY_TAIL_CHARACTERS = 4096
 

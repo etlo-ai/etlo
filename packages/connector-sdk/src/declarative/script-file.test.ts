@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { crc32, deflateRawSync } from 'node:zlib'
 import {
   HttpError,
   noDial,
@@ -23,7 +22,9 @@ interface Received {
   body: string
 }
 
-function buildZip(entries: { name: string; data: Uint8Array | string; method?: 'stored' | 'deflate' }[]) {
+function buildZip(
+  entries: { name: string; data: Uint8Array<ArrayBuffer> | string; method?: 'stored' | 'deflate' }[],
+) {
   const localParts: Uint8Array[] = []
   const centralParts: Uint8Array[] = []
   const encoder = new TextEncoder()
@@ -32,8 +33,8 @@ function buildZip(entries: { name: string; data: Uint8Array | string; method?: '
     const nameBytes = encoder.encode(entry.name)
     const raw = typeof entry.data === 'string' ? encoder.encode(entry.data) : entry.data
     const method = entry.method === 'stored' ? 0 : 8
-    const compressed = method === 0 ? raw : new Uint8Array(deflateRawSync(raw))
-    const crc = crc32(raw)
+    const compressed = method === 0 ? raw : Bun.deflateSync(raw)
+    const crc = Bun.hash.crc32(raw)
     const lfh = new Uint8Array(30 + nameBytes.length)
     const lv = new DataView(lfh.buffer)
     lv.setUint32(0, 0x04034b50, true)

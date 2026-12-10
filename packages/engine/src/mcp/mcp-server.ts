@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { errorMessage, redact } from '@etlo/connector-sdk'
 import type { CallToolResult, RequestId } from '@modelcontextprotocol/server'
 import { z } from 'zod'
@@ -103,7 +102,7 @@ export class McpServer {
     context.onAuthenticated()
     this.options.accessTokens.markUsed(caller.accessToken.id, this.options.clock())
     const { timezone } = await this.options.engine.projectTimezone(caller.principal)
-    const key = randomUUID()
+    const key = crypto.randomUUID()
     this.calls.set(key, { caller, instructions: mcpServerInstructions(timezone) })
     try {
       const handler = await this.startedHandler()

@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import eachMessageRecording from './fixtures/each-message.json'
 import type { WalBudgetOutcome, WalBudgetPayload } from './wal-budget-worker.ts'
 
-const WORKER = fileURLToPath(new URL('./wal-budget-worker.ts', import.meta.url))
+const WORKER = join(import.meta.dir, 'wal-budget-worker.ts')
 const MAX_RSS_MB = 64
 const MAX_EXEC_MS = 250
 const CHILD_TIMEOUT_MS = 1200
@@ -15,19 +14,20 @@ type WalProbeResult =
 
 function runWalBudgetProbe(payload: WalBudgetPayload): WalProbeResult {
   const started = performance.now()
-  const proc = spawnSync(process.execPath, ['run', WORKER, JSON.stringify(payload)], {
+  const proc = Bun.spawnSync([process.execPath, 'run', WORKER, JSON.stringify(payload)], {
     timeout: CHILD_TIMEOUT_MS,
-    encoding: 'utf8',
     maxBuffer: 2 * 1024 * 1024,
+    stdout: 'pipe',
+    stderr: 'pipe',
   })
   const wallMs = Math.round(performance.now() - started)
-  if (proc.error && (proc.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
-    return { status: 'timeout', wallMs, exitCode: proc.status }
+  if (proc.exitedDueToTimeout) {
+    return { status: 'timeout', wallMs, exitCode: proc.exitCode }
   }
-  if (proc.status !== 0) {
-    return { status: 'crashed', wallMs, exitCode: proc.status }
+  if (proc.exitCode !== 0) {
+    return { status: 'crashed', wallMs, exitCode: proc.exitCode }
   }
-  const parsed = JSON.parse(proc.stdout.trim()) as WalBudgetOutcome
+  const parsed = JSON.parse(proc.stdout.toString().trim()) as WalBudgetOutcome
   return { ...parsed, wallMs }
 }
 

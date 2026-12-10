@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   errorMessage,
   redact,
@@ -516,7 +515,7 @@ export class SubprocessLauncher implements ConnectorLauncher {
       }
       return [process.execPath, mode === 'pooled' ? 'connector-pool' : 'connector', ...marker]
     }
-    const entry = fileURLToPath(new URL('../startup/connector-main.ts', import.meta.url))
+    const entry = Bun.fileURLToPath(new URL('../startup/connector-main.ts', import.meta.url))
     return mode === 'pooled'
       ? [process.execPath, '--smol', entry, 'pooled', ...marker]
       : [process.execPath, '--smol', entry, ...marker]

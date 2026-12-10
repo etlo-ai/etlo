@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { Template, type ExpressionInput } from './expressions.ts'
 import { readPath, setPath } from './paths.ts'
 import type { StreamSpec } from './spec.ts'
@@ -72,9 +71,7 @@ function pageRecordsFingerprint(raw: readonly unknown[]): string {
 }
 
 const requestDigest = (req: PageRequest) =>
-  createHash('sha256')
-    .update(JSON.stringify([req.url.href, req.body ?? null]))
-    .digest('hex')
+  new Bun.CryptoHasher('sha256').update(JSON.stringify([req.url.href, req.body ?? null])).digest('hex')
 
 export function inject(req: PageRequest, target: 'query' | 'body', name: string, value: unknown) {
   if (target === 'body') {

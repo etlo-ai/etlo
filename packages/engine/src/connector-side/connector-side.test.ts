@@ -47,7 +47,6 @@ test("the connector side loads none of the engine's storage, server or agent mod
     '@etlo/connector-sdk/declarative',
     '@etlo/connector-sdk/network',
     '@etlo/connectors',
-    'node:crypto',
     'node:dns/promises',
     'node:fs',
     'node:net',

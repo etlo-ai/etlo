@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { chmod, lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errorMessage } from '@etlo/connector-sdk'
@@ -400,7 +399,7 @@ async function write(
   file: string,
   { program, label, job, stall }: Writing,
 ) {
-  const hash = createHash('sha256')
+  const hash = new Bun.CryptoHasher('sha256')
   const handle = await open(file, 'w', 0o600)
   let received = 0
   try {

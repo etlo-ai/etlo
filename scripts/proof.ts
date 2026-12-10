@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { pathToFileURL } from 'node:url'
 import type { Page } from 'playwright-core'
 import { startBuiltProofServer, type BuiltProofServer } from './proof/built-server'
 import { DEFAULT_WALK_ROUTES, runSemanticWalk } from './proof/walk'
@@ -240,7 +239,7 @@ async function runQuickCommand<Payload extends Record<string, unknown>>(
 async function runScriptCommand(options: RunOptions) {
   const startedAt = performance.now()
   const absoluteScript = resolve(options.target)
-  const imported = (await import(pathToFileURL(absoluteScript).href)) as { default?: ProofFn }
+  const imported = (await import(Bun.pathToFileURL(absoluteScript).href)) as { default?: ProofFn }
   const proofFn = imported.default
   if (typeof proofFn !== 'function') {
     throw new Error(`Proof script ${absoluteScript} must export a default async function (use defineProof).`)
