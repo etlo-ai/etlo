@@ -15,8 +15,31 @@ One-time setup on the release Mac:
    password item found". Keep the login keychain's auto-lock off; the release checks both before it builds, since
    signing takes minutes and notarization would only fail after them.
 3. `bunx wrangler login` with an account that can write to the bucket.
-4. `claude` on the PATH and logged in, for the release notes.
+4. `claude` on the PATH and logged in, or `OPENAI_API_KEY` in the environment (optional `ETLO_RELEASE_NOTES_MODEL`, default `gpt-5.4`), for the release notes.
 5. `gh auth login` with access to the repository, for its GitHub releases.
+
+## Automated releases (GitHub Actions)
+
+`.github/workflows/release.yml` polls `main` every 30 minutes (`8,38 * * * *`) on a single channel and cuts a patch release whenever all of these hold:
+
+- Repository variable `PAUSE_RELEASES` is not `true`
+- At least 6 hours have elapsed since the previous published GitHub release
+- Shippable app or engine files changed since the previous tag (docs, `.github/`, and `deploy/` edits alone do not trigger a desktop release)
+- The `CI` workflow on `HEAD` succeeded
+
+You can also trigger a release manually from **Actions → Release → Run workflow** with a `patch`/`minor`/`major` bump, `force` (skip the gap/filter/CI gate), or `dry_run` (build, sign, and notarize without uploading or tagging).
+
+Required GitHub Actions secrets on `etlo-ai/etlo`:
+
+- `ETLO_SIGNING_IDENTITY` — Developer ID Application certificate name without the `"Developer ID Application: "` prefix
+- `MAC_CERT_P12` — base64-encoded `.p12` export of that certificate and private key
+- `MAC_CERT_PASSWORD` — password used when exporting the `.p12`
+- `APPLE_API_KEY_P8` — base64-encoded App Store Connect API `.p8` key
+- `APPLE_API_KEY_ID` — key ID for the `.p8` key
+- `APPLE_API_ISSUER` — App Store Connect Issuer ID UUID
+- `CLOUDFLARE_API_TOKEN` — API token with `Workers R2 Storage: Edit` on the updates bucket
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID
+- `OPENAI_API_KEY` *(optional)* — writes AI release notes in CI via OpenAI (`ETLO_RELEASE_NOTES_MODEL`, default `gpt-5.4`); if unset or unavailable, CI releases without AI notes (`--optional-notes`) and still includes the download link and change list.
 
 From a clean tree:
 
@@ -29,10 +52,9 @@ bun run --cwd apps/desktop release --dry-run  # build, then print the uploads
 bun run package:release                       # signed and notarized build, no upload
 ```
 
-Before it builds, the release writes its notes. `claude --print` (the `opus` alias, so each release gets the current
-Opus, on your login) reads the subjects of the merges into `main` since the previous tag and picks out the changes
+Before it builds, the release writes its notes. When `OPENAI_API_KEY` is set it calls OpenAI (`gpt-5.4` by default, or `ETLO_RELEASE_NOTES_MODEL`); otherwise it runs `claude --print` (the `opus` alias on your login). It reads the subjects of the merges (or first-parent commits when there are no merge commits) into `main` since the previous tag and picks out the changes
 users would notice: up to seven highlights, plus a count of the smaller fixes. It prints them and publishes them as written, with no confirmation;
-if `claude` fails, the release stops before anything changes. A dry run prints the notes the next release would get.
+if note generation fails, the release stops before anything changes (unless `--optional-notes` is passed, as in CI). A dry run prints the notes the next release would get.
 The notes go into `latest-mac.yml` as `releaseNotes`, so installed apps get them as `UpdateInfo.releaseNotes`, and
 at the top of `CHANGELOG.md`. Merge subjects are the notes' only source, so a subject that says what changed for
 users gives better notes.

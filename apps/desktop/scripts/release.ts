@@ -19,6 +19,8 @@ const PUT_ATTEMPTS = 3
 
 const dryRun = process.argv.includes('--dry-run')
 const skipBuild = process.argv.includes('--skip-build')
+const optionalNotes = process.argv.includes('--optional-notes')
+const pushBranch = process.argv.includes('--push-branch')
 const withNotes = !skipBuild && !process.argv.includes('--no-notes')
 const bump =
   dryRun || skipBuild || process.argv.includes('--no-bump')
@@ -140,12 +142,14 @@ if (bump) {
   }
   await Bun.$`git commit -q -m ${`Release ${version}`} -- ${committed}`.cwd(root)
   await Bun.$`git tag ${tag}`.cwd(root)
-  const pushed = await Bun.$`git push origin ${tag}`.cwd(root).nothrow()
-  if (pushed.exitCode === 0) {
-    console.log(`Committed, tagged and pushed ${tag}.`)
+  const pushFailure = await pushReleaseRef()
+  if (!pushFailure) {
+    console.log(
+      pushBranch ? `Committed, tagged, and pushed ${tag} and main.` : `Committed, tagged and pushed ${tag}.`,
+    )
     githubError = await publishGitHubRelease()
   } else {
-    tagError = `Committed and tagged ${tag}, but pushing the tag failed; push it with: git push origin ${tag}`
+    tagError = pushFailure
   }
 }
 if (tagError) console.error(tagError)
@@ -161,6 +165,28 @@ if (dmgError) {
   process.exit(1)
 }
 if (tagError || githubError) process.exit(1)
+
+async function pushReleaseRef() {
+  if (!pushBranch) {
+    const pushed = await Bun.$`git push origin ${tag}`.cwd(root).nothrow()
+    return pushed.exitCode === 0
+      ? undefined
+      : `Committed and tagged ${tag}, but pushing the tag failed; push it with: git push origin ${tag}`
+  }
+  const atomic = await Bun.$`git push --atomic origin HEAD:main ${tag}`.cwd(root).nothrow()
+  if (atomic.exitCode === 0) return undefined
+  const pushedTag = await Bun.$`git push origin ${tag}`.cwd(root).nothrow()
+  if (pushedTag.exitCode !== 0) {
+    return `Committed and tagged ${tag}, but pushing ${tag} and main failed; push them manually.`
+  }
+  const fetched = await Bun.$`git fetch origin main`.cwd(root).nothrow()
+  const merged =
+    fetched.exitCode === 0 ? await Bun.$`git merge --no-edit origin/main`.cwd(root).nothrow() : undefined
+  const pushedMain =
+    merged?.exitCode === 0 ? await Bun.$`git push origin HEAD:main`.cwd(root).nothrow() : undefined
+  if (pushedMain?.exitCode === 0) return undefined
+  return `Pushed tag ${tag}, but updating main failed because main moved during the build; merge ${tag} into main manually.`
+}
 
 async function publishGitHubRelease() {
   const bodyPath = join(release, 'github-release.md')
@@ -181,10 +207,18 @@ function publicUrl(feedUrl: string, file: string) {
 }
 
 async function notesOrExit() {
+  if (optionalNotes && process.env.CI && !process.env.OPENAI_API_KEY?.trim()) {
+    console.log('OPENAI_API_KEY is not set; skipping AI release notes.')
+    return undefined
+  }
   try {
     const notesVersion = dryRun ? nextVersion(pkg.version, 'patch') : version
     return await writeReleaseNotes(root, notesVersion)
   } catch (error) {
+    if (optionalNotes) {
+      console.error(`${errorMessage(error)}\nContinuing without AI release notes (--optional-notes).`)
+      return undefined
+    }
     console.error(errorMessage(error))
     process.exit(1)
   }

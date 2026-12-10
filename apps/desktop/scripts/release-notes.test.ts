@@ -8,6 +8,7 @@ import {
   githubReleaseBody,
   mergedSince,
   previousReleaseTag,
+  summarizeWithOpenAI,
   summaryFrom,
 } from './release-notes'
 
@@ -70,6 +71,19 @@ describe('merges since the previous release', () => {
     expect(await previousReleaseTag(dir, '0.1.1')).toBe('v0.1.0')
   })
 
+  test('falls back to first-parent commits when there are no merge commits since the previous tag', async () => {
+    const dir = await repoWithCommit('Initial commit')
+    await git(dir, 'tag', 'v0.1.37')
+    await git(dir, 'commit', '-q', '--allow-empty', '-m', 'Add automated release workflow')
+    await git(dir, 'commit', '-q', '--allow-empty', '-m', 'Release 0.1.38')
+    await git(dir, 'commit', '-q', '--allow-empty', '-m', 'Fix dashboard export headers')
+
+    expect(await mergedSince(dir, 'v0.1.37')).toEqual([
+      'Add automated release workflow',
+      'Fix dashboard export headers',
+    ])
+  })
+
   test('has no previous tag before the first release', async () => {
     const dir = await repoWithCommit('first')
 
@@ -125,6 +139,83 @@ describe("reading the model's result", () => {
 
   test('refuses a result without the lists the notes are made from', () => {
     expect(() => summaryFrom({ result: 'sorry' }, ['1', '2', '3'])).toThrow('no highlights and smaller lists')
+  })
+
+  test('caps highlights at seven even if the model returns more', () => {
+    const highlights = Array.from({ length: 9 }, (_, i) => ({
+      label: `Feature ${i + 1}`,
+      detail: `Do thing ${i + 1}.`,
+      merges: [i + 1],
+    }))
+    const summary = summaryFrom(
+      { structured_output: { highlights, smaller: [], changes: [] } },
+      Array.from({ length: 9 }, (_, i) => `change ${i + 1}`),
+    )
+
+    expect(summary.highlights).toHaveLength(7)
+  })
+})
+
+describe('summarizing with OpenAI', () => {
+  test('sends a strict json_schema request and parses the structured response', async () => {
+    let seenUrl = ''
+    let seenAuth = ''
+    let seenBody: Record<string, unknown> = {}
+    const fetchFn = async (url: string, init?: RequestInit) => {
+      seenUrl = url
+      seenAuth = (init?.headers as Record<string, string> | undefined)?.authorization ?? ''
+      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  highlights: [
+                    { label: 'CSV export', detail: 'Download any dashboard as CSV.', merges: [1] },
+                  ],
+                  smaller: [2],
+                  changes: [
+                    { merge: 1, line: 'export dashboards as CSV' },
+                    { merge: 2, line: 'fix tooltip alignment' },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    }
+
+    const summary = await summarizeWithOpenAI(['dashboards export as CSV', 'fix tooltip alignment'], {
+      apiKey: 'sk-test-secret-key',
+      model: 'gpt-5.4',
+      fetchFn,
+    })
+
+    expect(seenUrl).toBe('https://api.openai.com/v1/chat/completions')
+    expect(seenAuth).toBe('Bearer sk-test-secret-key')
+    expect(seenBody.model).toBe('gpt-5.4')
+    expect(summary).toEqual({
+      highlights: [{ label: 'CSV export', detail: 'Download any dashboard as CSV.' }],
+      smaller: 1,
+      changes: ['export dashboards as CSV', 'fix tooltip alignment'],
+    })
+  })
+
+  test('redacts the API key if OpenAI echoes it in an error body', async () => {
+    const fetchFn = async () =>
+      new Response(
+        JSON.stringify({
+          error: { message: 'Incorrect API key provided: sk-test-secret-key.' },
+        }),
+        { status: 401, headers: { 'content-type': 'application/json' } },
+      )
+
+    await expect(
+      summarizeWithOpenAI(['change 1'], { apiKey: 'sk-test-secret-key', fetchFn }),
+    ).rejects.toThrow('OpenAI API returned 401: Incorrect API key provided: ***.')
   })
 })
 

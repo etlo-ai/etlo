@@ -1,10 +1,13 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { errorMessage } from '@etlo/connector-sdk'
+import { errorMessage, redact } from '@etlo/connector-sdk'
 
 const NOTES_MODEL = 'opus'
+const OPENAI_NOTES_MODEL = 'gpt-5.4'
+const OPENAI_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions'
 const NOTES_HUNG_AFTER_MS = 5 * 60_000
+const MAX_HIGHLIGHTS = 7
 
 const INSTRUCTIONS = `You write the release notes an Etlo user sees when the desktop app updates. Etlo builds local-first dashboards: connectors pull data from services into DuckDB on the user's machine, SQL models transform it, and dashboards show the results.
 
@@ -22,12 +25,14 @@ Return "highlights", each with "label" (plain text, no final period), "detail" (
 
 const NOTES_SCHEMA = {
   type: 'object',
+  additionalProperties: false,
   properties: {
     highlights: {
       type: 'array',
-      maxItems: 7,
+      maxItems: MAX_HIGHLIGHTS,
       items: {
         type: 'object',
+        additionalProperties: false,
         properties: {
           label: { type: 'string' },
           detail: { type: 'string' },
@@ -41,12 +46,25 @@ const NOTES_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
+        additionalProperties: false,
         properties: { merge: { type: 'integer' }, line: { type: 'string' } },
         required: ['merge', 'line'],
       },
     },
   },
   required: ['highlights', 'smaller', 'changes'],
+}
+
+// OpenAI: strict json_schema rejects array maxItems, so the limit is enforced in summaryFrom.
+const OPENAI_NOTES_SCHEMA = {
+  ...NOTES_SCHEMA,
+  properties: {
+    ...NOTES_SCHEMA.properties,
+    highlights: {
+      type: 'array',
+      items: NOTES_SCHEMA.properties.highlights.items,
+    },
+  },
 }
 
 interface Highlight {
@@ -81,6 +99,7 @@ export interface Download {
 }
 
 const MERGE_PREFIX = /^Merge [^:]+: /
+const RELEASE_COMMIT_SUBJECT = /^Release \d+\.\d+\.\d+$/
 
 function changeFromMergeSubject(subject: string) {
   return subject.replace(MERGE_PREFIX, '')
@@ -96,10 +115,15 @@ export async function previousReleaseTag(cwd: string, version: string) {
 }
 
 export async function mergedSince(cwd: string, tag: string) {
-  const log = await Bun.$`git log --merges --first-parent --reverse --format=%s ${`${tag}..HEAD`}`
+  const merges = await Bun.$`git log --merges --first-parent --reverse --format=%s ${`${tag}..HEAD`}`
     .cwd(cwd)
     .text()
-  return log.split('\n').filter(Boolean).map(changeFromMergeSubject)
+  const mergeSubjects = merges.split('\n').filter(Boolean).map(changeFromMergeSubject)
+  if (mergeSubjects.length > 0) return mergeSubjects
+  const direct = await Bun.$`git log --first-parent --no-merges --reverse --format=%s ${`${tag}..HEAD`}`
+    .cwd(cwd)
+    .text()
+  return direct.split('\n').filter((subject) => Boolean(subject) && !RELEASE_COMMIT_SUBJECT.test(subject))
 }
 
 export async function mergeRange(cwd: string, version: string): Promise<MergeRange | undefined> {
@@ -107,7 +131,66 @@ export async function mergeRange(cwd: string, version: string): Promise<MergeRan
   return since ? { since, changes: await mergedSince(cwd, since) } : undefined
 }
 
-async function summarize(changes: string[]): Promise<Summary> {
+export interface OpenAISummarizeOptions {
+  apiKey: string
+  model?: string
+  fetchFn?: (url: string, init?: RequestInit) => Promise<Response>
+}
+
+export async function summarizeWithOpenAI(
+  changes: string[],
+  options: OpenAISummarizeOptions,
+): Promise<Summary> {
+  const input = changes.map((change, i) => `[${i + 1}] ${change}`).join('\n')
+  const model = options.model ?? (process.env.ETLO_RELEASE_NOTES_MODEL || OPENAI_NOTES_MODEL)
+  const fetchFn = options.fetchFn ?? fetch
+  const response = await fetchFn(OPENAI_CHAT_COMPLETIONS_URL, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${options.apiKey}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: INSTRUCTIONS },
+        { role: 'user', content: input },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'release_notes',
+          strict: true,
+          schema: OPENAI_NOTES_SCHEMA,
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(NOTES_HUNG_AFTER_MS),
+  })
+  const text = await response.text()
+  if (!response.ok) {
+    const detail = redact(openAIErrorDetail(text), { apiKey: options.apiKey })
+    throw new Error(`OpenAI API returned ${response.status}: ${detail}`)
+  }
+  const payload = JSON.parse(text) as { choices?: { message?: { content?: unknown } }[] }
+  const content = payload.choices?.[0]?.message?.content
+  if (typeof content !== 'string' || !content.trim()) {
+    throw new Error('OpenAI returned an empty release notes response')
+  }
+  return summaryFrom({ structured_output: JSON.parse(content) }, changes)
+}
+
+function openAIErrorDetail(body: string) {
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown } }
+    if (typeof parsed.error?.message === 'string' && parsed.error.message.trim()) {
+      return parsed.error.message.trim()
+    }
+  } catch {}
+  return body.trim().slice(0, 300) || 'unknown error'
+}
+
+async function summarizeWithClaude(changes: string[]): Promise<Summary> {
   const input = changes.map((change, i) => `[${i + 1}] ${change}`).join('\n')
   const cwd = await mkdtemp(join(tmpdir(), 'etlo-release-notes-'))
   try {
@@ -150,6 +233,12 @@ async function summarize(changes: string[]): Promise<Summary> {
   }
 }
 
+async function summarize(changes: string[]): Promise<Summary> {
+  const openAIKey = process.env.OPENAI_API_KEY?.trim()
+  if (openAIKey) return summarizeWithOpenAI(changes, { apiKey: openAIKey })
+  return summarizeWithClaude(changes)
+}
+
 // Claude Code: with ANTHROPIC_API_KEY set, the CLI bills the API rather than the login.
 function loginEnv() {
   const { ANTHROPIC_API_KEY: _apiKey, ...env } = process.env
@@ -163,7 +252,10 @@ export function summaryFrom(result: unknown, changes: string[]): Summary {
   if (!output || !Array.isArray(output.highlights) || !Array.isArray(output.smaller)) {
     throw new Error("claude's result has no highlights and smaller lists")
   }
-  const highlights = output.highlights as { label?: unknown; detail?: unknown; merges?: unknown }[]
+  const highlights = (output.highlights as { label?: unknown; detail?: unknown; merges?: unknown }[]).slice(
+    0,
+    MAX_HIGHLIGHTS,
+  )
   const covered = new Set<number>()
   const listed = highlights.map((highlight) => {
     if (typeof highlight.label !== 'string' || typeof highlight.detail !== 'string') {
@@ -255,15 +347,17 @@ export async function writeReleaseNotes(cwd: string, version: string): Promise<R
     console.log(`Nothing was merged since ${since}, so this release has no notes.`)
     return undefined
   }
-  console.log(`Writing release notes from ${changes.length} merges since ${since} (${NOTES_MODEL})…`)
+  const openAIKey = process.env.OPENAI_API_KEY?.trim()
+  const modelLabel = openAIKey ? process.env.ETLO_RELEASE_NOTES_MODEL || OPENAI_NOTES_MODEL : NOTES_MODEL
+  console.log(`Writing release notes from ${changes.length} changes since ${since} (${modelLabel})…`)
   let summary: Summary
   try {
     summary = await summarize(changes)
   } catch (error) {
-    throw new Error(
-      `Writing the release notes failed: ${errorMessage(error)}. Check that \`claude\` runs and is logged in, or release without notes with --no-notes.`,
-      { cause: error },
-    )
+    const hint = openAIKey
+      ? 'Check OPENAI_API_KEY and OpenAI API availability, or release without notes with --no-notes.'
+      : 'Check that `claude` runs and is logged in (or set OPENAI_API_KEY), or release without notes with --no-notes.'
+    throw new Error(`Writing the release notes failed: ${errorMessage(error)}. ${hint}`, { cause: error })
   }
   const markdown = formatNotes(summary)
   console.log(`\n${markdown}\n`)
