@@ -58,7 +58,7 @@ On first run, Etlo seeds a demo source, two models, and a sales dashboard in
 
 - **macOS app:** Prebuilt releases are published on [GitHub Releases](https://github.com/etlo-ai/etlo/releases).
 - **Share locally:** Turn on sharing in **Settings > Sharing** to connect over Tailscale or LAN.
-- **Self-host:** Run one engine in Docker with accounts and multiple workspaces (`deploy/compose.yaml`).
+- **Self-host:** Run one engine in Docker with accounts and multiple workspaces — see [docs/self-hosting.md](docs/self-hosting.md).
 
 ## How data flows
 
@@ -76,7 +76,7 @@ Edit any workspace file by hand and the next load picks it up.
 - **Credentials stay private:** The agent sends table names, query results, and API docs to your chosen model provider,
   never credentials — secrets are entered in forms only.
 - **Locked-down execution:** Connectors reach only declared hosts (or private hosts you explicitly confirm on desktop).
-  SQL cannot read local files or URLs. Security refusal probes live in `packages/engine/src/security/`.
+  SQL cannot read local files or URLs. See [docs/security.md](docs/security.md) for the full threat model and boundaries.
 
 ## Architecture
 
@@ -116,7 +116,11 @@ bun run fix            # auto-format and apply lint fixes
 bun run package        # local macOS .app, .dmg, and .zip build
 ```
 
-## Contributing & License
+## Docs & Contributing
 
-Contributions are welcome — see [SECURITY.md](SECURITY.md) for vulnerability reporting. Etlo is released
+- [Security](docs/security.md) — threat model, sandboxing, and boundaries
+- [Self-hosting & deployment modes](docs/self-hosting.md) — Docker, Tailscale, roles, and backups
+- [Architecture decisions](docs/adr/) — non-obvious constraints and rejected alternatives
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Etlo is released
 under the [MIT License](LICENSE).

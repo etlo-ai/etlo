@@ -10,4 +10,4 @@ We aim to acknowledge reports within 72 hours and coordinate a fix before public
 
 ## Security architecture
 
-Executable security refusal probes and boundary invariants (DuckDB sandboxing, credential masking, SSRF/DNS-pinning protections, MCP authentication, and desktop isolation) live under `packages/engine/src/security/`.
+See [docs/security.md](docs/security.md) for Etlo's threat model, core invariants, and explicit non-goals. Executable security refusal probes live under `packages/engine/src/security/`.
