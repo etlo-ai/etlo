@@ -289,3 +289,38 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Branch protection requires this single job (`Check`) so path-filtered jobs
+  # can skip cleanly without hanging auto-merge, while any failure or cancel fails.
+  check:
+    name: Check
+    if: ${{ always() }}
+    needs:
+      [changes, static, test, mutate-changed, dst-tier1, postgres-live, electron-conformance, docker-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every applicable job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e '
+            .changes.outputs as $gates
+            | {
+                test: "tests",
+                "mutate-changed": "mutate",
+                "dst-tier1": "dst",
+                "postgres-live": "postgres",
+                "electron-conformance": "electron",
+                "docker-build": "docker"
+              } as $gate_for
+            | all(to_entries[];
+                .value.result == "success"
+                or (
+                  .value.result == "skipped"
+                  and ($gate_for[.key] != null)
+                  and ($gates[$gate_for[.key]] == "false")
+                )
+              )
+          ' > /dev/null
