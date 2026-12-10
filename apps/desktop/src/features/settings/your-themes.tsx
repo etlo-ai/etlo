@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { BUILT_IN_THEMES, type Theme } from '@etlo/theme'
+import { BUILT_IN_THEMES, STOCK_THEME, type Theme } from '@etlo/theme'
 import { EllipsisIcon, PencilIcon, PlusIcon, ShareIcon, Trash2Icon } from 'lucide-react'
 import { CopyIcon, ErrorIcon, StyleIcon, WorkspaceIcon } from '~/components/icons'
 import { ConfirmDeleteDialog } from '~/components/confirm-delete-dialog'
@@ -42,7 +42,12 @@ import { useOpenThemeEditor } from '~/features/theme-editor/theme-editor'
 import type { DesktopBridge, ImportChoice, ThemeImport } from '~/lib/desktop'
 import { useEffectStore, useLocalStore, useStore } from '~/lib/effect-store'
 import { reportError } from '~/lib/errors'
-import { unreadableInUse, type ThemesState, type UnreadableTheme } from '~shared/theme-choices'
+import {
+  STOCK_DARK_NAME,
+  unreadableInUse,
+  type ThemesState,
+  type UnreadableTheme,
+} from '~shared/theme-choices'
 import { Alert, AlertDescription } from '~/components/ui/alert'
 
 type ThemesBridge = DesktopBridge['themes']
@@ -478,17 +483,20 @@ export function YourThemes({ bridge, kept, onEditorOpened }: YourThemesProps) {
           </div>
         }
       >
-        {BUILT_IN_THEMES.map((theme) => (
-          <SettingsRow key={theme.id} title={theme.name} description="Built in. Editing saves a copy.">
-            <ThemeMenu
-              name={theme.name}
-              items={[
-                editAction(() => edit(theme)),
-                duplicateAction(() => actions.duplicate.mutate(theme.id)),
-              ]}
-            />
-          </SettingsRow>
-        ))}
+        {BUILT_IN_THEMES.map((theme) => {
+          const title = theme.id === STOCK_THEME.id ? `${theme.name} / ${STOCK_DARK_NAME}` : theme.name
+          return (
+            <SettingsRow key={theme.id} title={title} description="Built in. Editing saves a copy.">
+              <ThemeMenu
+                name={title}
+                items={[
+                  editAction(() => edit(theme)),
+                  duplicateAction(() => actions.duplicate.mutate(theme.id)),
+                ]}
+              />
+            </SettingsRow>
+          )
+        })}
         {kept.themes.map((theme) => (
           <SettingsRow key={theme.id} title={theme.name} description={theme.id}>
             <ThemeMenu

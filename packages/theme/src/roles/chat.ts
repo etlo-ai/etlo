@@ -6,7 +6,7 @@ export const CHAT_ROLES = [
     name: 'message',
     kind: 'surface',
     fromSeeds: surface({ onLight: -0.035, onDark: 0.124 }),
-    stock: { light: '#f6f8fa', dark: '#272b31' },
+    stock: { light: '#f5f5f5', dark: '#2f3345' },
   },
   {
     name: 'message-foreground',
@@ -14,6 +14,6 @@ export const CHAT_ROLES = [
     on: ['message'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
 ] as const satisfies readonly ColorRole[]

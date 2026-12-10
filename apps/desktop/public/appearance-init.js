@@ -1,8 +1,8 @@
 ;(function () {
-  var appearance = 'system'
+  var appearance = 'dark'
   try {
     var saved = localStorage.getItem('etlo:appearance') ?? localStorage.getItem('etlo:theme')
-    if (saved === 'light' || saved === 'dark') appearance = saved
+    if (saved === 'system' || saved === 'light' || saved === 'dark') appearance = saved
   } catch {}
   var dark =
     appearance === 'dark' ||

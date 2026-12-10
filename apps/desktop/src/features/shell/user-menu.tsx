@@ -28,7 +28,7 @@ import { ROLE_LABELS, served, useMe, useSignOut, useVersion, useWorkspaceName } 
 import { desktop, disconnect, embedded } from '~/lib/desktop'
 import { queryKeys } from '~/lib/query-keys'
 import type { Appearance } from '~shared/appearance'
-import { themeOptions } from '~shared/theme-choices'
+import { themeDisplayName, themeOptions } from '~shared/theme-choices'
 import {
   APPEARANCE_OPTIONS,
   setAppearance,
@@ -152,7 +152,9 @@ export function UserMenu({ workspacePath, onOpenSettings, onPreloadSettings }: U
               <DropdownMenuSubTrigger>
                 <StyleIcon />
                 <span className="flex-1">Theme</span>
-                <span className="text-muted-foreground text-xs">{drawnTheme?.name}</span>
+                <span className="text-muted-foreground text-xs">
+                  {drawnTheme ? themeDisplayName(drawnTheme, drawnAppearance) : undefined}
+                </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent size="lg" className="w-52">
                 <DropdownMenuRadioGroup
@@ -166,7 +168,7 @@ export function UserMenu({ workspacePath, onOpenSettings, onPreloadSettings }: U
                         appearance={drawnAppearance}
                         className="h-5 w-8 rounded-sm"
                       />
-                      <span className="min-w-0 truncate">{theme.name}</span>
+                      <span className="min-w-0 truncate">{themeDisplayName(theme, drawnAppearance)}</span>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>

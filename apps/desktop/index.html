@@ -21,8 +21,8 @@
         align-items: center;
         justify-content: center;
         gap: 14px;
-        background: var(--sidebar, #f6f8fa);
-        color: var(--muted-foreground, #656d76);
+        background: var(--sidebar, #fbfbfb);
+        color: var(--muted-foreground, #595959);
         /* The system face, not the app's Geist: Geist arrives with the bundle, and swapping to it mid-screen would
            shift the caption. */
         font:
@@ -35,14 +35,14 @@
         user-select: none;
       }
       .dark .loading-screen {
-        background: var(--sidebar, #0d0f12);
-        color: var(--muted-foreground, #a1a1a1);
+        background: var(--sidebar, #0e0f15);
+        color: var(--muted-foreground, #979cb3);
       }
       :root[data-vibrancy] .loading-screen {
-        background: color-mix(in srgb, var(--sidebar, #f6f8fa) 86%, transparent);
+        background: color-mix(in srgb, var(--sidebar, #fbfbfb) 96%, transparent);
       }
       :root.dark[data-vibrancy] .loading-screen {
-        background: color-mix(in srgb, var(--sidebar, #0d0f12) 88%, transparent);
+        background: color-mix(in srgb, var(--sidebar, #0e0f15) 88%, transparent);
       }
       /* A soft arrival once the window has painted its background. */
       .loading-screen > * {

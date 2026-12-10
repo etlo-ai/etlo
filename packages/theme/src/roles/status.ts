@@ -80,7 +80,7 @@ export const STATUS_ROLES = [
     name: 'invert',
     kind: 'surface',
     fromSeeds: inverted,
-    stock: { light: '#1f2328', dark: '#f2f4f7' },
+    stock: { light: '#0d0d0d', dark: '#edf0f7' },
   },
   {
     name: 'invert-foreground',
@@ -88,6 +88,6 @@ export const STATUS_ROLES = [
     on: ['invert'],
     contrast: CONTRAST.text,
     fromSeeds: strongText,
-    stock: { light: '#ffffff', dark: '#0d0f12' },
+    stock: { light: '#ffffff', dark: '#0e0f15' },
   },
 ] as const satisfies readonly ColorRole[]

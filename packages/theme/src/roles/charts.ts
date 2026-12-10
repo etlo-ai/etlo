@@ -8,7 +8,7 @@ export const CHART_ROLES = [
     on: ['card', 'popover'],
     contrast: CONTRAST.mark,
     fromSeeds: stock,
-    stock: { light: '#216ee1', dark: '#5a9cff' },
+    stock: { light: '#216ee1', dark: '#8498ff' },
   },
   {
     name: 'chart-2',
@@ -17,7 +17,7 @@ export const CHART_ROLES = [
     contrast: CONTRAST.mark,
     apartFrom: ['chart-1'],
     fromSeeds: stock,
-    stock: { light: '#02a573', dark: '#3bc896' },
+    stock: { light: '#02a573', dark: '#4fd1b5' },
   },
   {
     name: 'chart-3',
@@ -26,7 +26,7 @@ export const CHART_ROLES = [
     contrast: CONTRAST.mark,
     apartFrom: ['chart-2'],
     fromSeeds: stock,
-    stock: { light: '#df7b0c', dark: '#e6ac45' },
+    stock: { light: '#df7b0c', dark: '#ebb562' },
   },
   {
     name: 'chart-4',
@@ -35,7 +35,7 @@ export const CHART_ROLES = [
     contrast: CONTRAST.mark,
     apartFrom: ['chart-3'],
     fromSeeds: stock,
-    stock: { light: '#8c51d9', dark: '#b185ff' },
+    stock: { light: '#8c51d9', dark: '#6ec2f7' },
   },
   {
     name: 'chart-5',
@@ -44,7 +44,7 @@ export const CHART_ROLES = [
     contrast: CONTRAST.mark,
     apartFrom: ['chart-4'],
     fromSeeds: stock,
-    stock: { light: '#e4405e', dark: '#ef6f8c' },
+    stock: { light: '#e4405e', dark: '#e37fa4' },
   },
   {
     name: 'chart-goal',
@@ -60,7 +60,7 @@ export const CHART_ROLES = [
     on: ['card'],
     contrast: CONTRAST.text,
     fromSeeds: dimText({ onLight: 0.5, onDark: 0.563 }),
-    stock: { light: '#656d76', dark: '#a0a7b2' },
+    stock: { light: '#595959', dark: '#a5aac0' },
   },
   {
     name: 'chart-grid',
@@ -68,6 +68,6 @@ export const CHART_ROLES = [
     on: ['card'],
     contrast: CONTRAST.asPicked,
     fromSeeds: line({ onLight: 0.045, onDark: 0.05 }),
-    stock: { light: '#e4e5e580', dark: 'oklch(1 0 0 / 5%)' },
+    stock: { light: '#ebebeb80', dark: 'oklch(1 0 0 / 5%)' },
   },
 ] as const satisfies readonly ColorRole[]

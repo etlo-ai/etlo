@@ -5,7 +5,7 @@ import { DEPARTURE_BOARD_THEME } from './built-in/departure-board'
 import { HALFTONE_THEME } from './built-in/halftone'
 import { LILAC_THEME } from './built-in/lilac'
 import { MIDNIGHT_THEME } from './built-in/midnight'
-import { OBSIDIAN_IRIS_THEME } from './built-in/obsidian-iris'
+import { NEUTRAL_DARK_THEME } from './built-in/neutral-dark'
 import { POIMANDRES_THEME } from './built-in/poimandres'
 import { SIGNAL_THEME } from './built-in/signal'
 import { SLATE_COBALT_THEME } from './built-in/slate-cobalt'
@@ -21,7 +21,7 @@ export const BUILT_IN_THEMES: readonly Theme[] = [
   LILAC_THEME,
   MIDNIGHT_THEME,
   SLATE_COBALT_THEME,
-  OBSIDIAN_IRIS_THEME,
+  NEUTRAL_DARK_THEME,
   WARM_CHARCOAL_THEME,
   POIMANDRES_THEME,
   HALFTONE_THEME,
