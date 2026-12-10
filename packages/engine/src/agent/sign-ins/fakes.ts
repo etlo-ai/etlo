@@ -1,5 +1,4 @@
 import { UTC } from '@etlo/calendar'
-import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -36,7 +35,7 @@ export function tempFolder(prefix: string) {
   return temporaryFolder(prefix)
 }
 
-const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 
 export const fakeBinary = (name: string, version = '1.0.0') => `#!/bin/sh\necho "${name} ${version}"\n`
 

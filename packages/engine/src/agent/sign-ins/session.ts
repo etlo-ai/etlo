@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { type DynamicToolUIPart, getToolName, isToolUIPart, type ToolUIPart } from 'ai'
 import type { SignInId } from '../../shared/types.ts'
 import type { AgentUIMessage } from '../agent.ts'
@@ -36,7 +35,7 @@ export function sessionOpening(
 }
 
 export function instructionsHash(instructions: string) {
-  return createHash('sha256').update(instructions).digest('hex').slice(0, 16)
+  return new Bun.CryptoHasher('sha256').update(instructions).digest('hex').slice(0, 16)
 }
 
 export function newSession(turn: OpeningTurn): SessionOpening {

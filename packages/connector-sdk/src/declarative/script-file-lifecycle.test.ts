@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { crc32, deflateRawSync } from 'node:zlib'
 import { noDial, type Connector, type ConnectorContext, type ReadMessage } from '../connector.ts'
 import { testConnector } from '../testing.ts'
 import { connectorFromSpec, parseConnectorSpec, type ConnectorSpecInput } from './interpreter.ts'
@@ -17,8 +16,8 @@ function buildZip(entries: { name: string; data: string }[]): Uint8Array {
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name)
     const raw = encoder.encode(entry.data)
-    const compressed = new Uint8Array(deflateRawSync(raw))
-    const crc = crc32(raw)
+    const compressed = Bun.deflateSync(raw)
+    const crc = Bun.hash.crc32(raw)
     const lfh = new Uint8Array(30 + nameBytes.length)
     const lv = new DataView(lfh.buffer)
     lv.setUint32(0, 0x04034b50, true)

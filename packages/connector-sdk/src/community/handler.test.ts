@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { expect, test } from 'bun:test'
 import type { ConnectorSpecInput, HttpConnectorSpecInput } from '../declarative/interpreter.ts'
 import { type CommunityBucket, handleCommunityRequest } from './handler.ts'
@@ -263,7 +262,7 @@ test('a request for anything but a connector is not found', async () => {
   expect((await handleCommunityRequest(request, bucket, TOKEN)).status).toBe(404)
 })
 
-const hashOf = (secret: string) => createHash('sha256').update(secret).digest('hex')
+const hashOf = (secret: string) => new Bun.CryptoHasher('sha256').update(secret).digest('hex')
 
 const claim = (bucket: CommunityBucket, handle: string, tokenHash: string) =>
   handleCommunityRequest(

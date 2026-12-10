@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import type { ExpressionBudgetOutcome, ExpressionBudgetPayload } from './resource-budget-worker.ts'
 
-const WORKER = fileURLToPath(new URL('./resource-budget-worker.ts', import.meta.url))
+const WORKER = join(import.meta.dir, 'resource-budget-worker.ts')
 const MAX_RSS_MB = 128
 const MAX_EXEC_MS = 500
 const CHILD_TIMEOUT_MS = 1200
@@ -14,19 +13,20 @@ type ProbeResult =
 
 function runBudgetProbe(payload: ExpressionBudgetPayload): ProbeResult {
   const started = performance.now()
-  const proc = spawnSync(process.execPath, ['run', WORKER, JSON.stringify(payload)], {
+  const proc = Bun.spawnSync([process.execPath, 'run', WORKER, JSON.stringify(payload)], {
     timeout: CHILD_TIMEOUT_MS,
-    encoding: 'utf8',
     maxBuffer: 2 * 1024 * 1024,
+    stdout: 'pipe',
+    stderr: 'pipe',
   })
   const wallMs = Math.round(performance.now() - started)
-  if (proc.error && (proc.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
-    return { status: 'timeout', wallMs, exitCode: proc.status }
+  if (proc.exitedDueToTimeout) {
+    return { status: 'timeout', wallMs, exitCode: proc.exitCode }
   }
-  if (proc.status !== 0) {
-    return { status: 'crashed', wallMs, exitCode: proc.status }
+  if (proc.exitCode !== 0) {
+    return { status: 'crashed', wallMs, exitCode: proc.exitCode }
   }
-  const parsed = JSON.parse(proc.stdout.trim()) as ExpressionBudgetOutcome
+  const parsed = JSON.parse(proc.stdout.toString().trim()) as ExpressionBudgetOutcome
   return { ...parsed, wallMs }
 }
 

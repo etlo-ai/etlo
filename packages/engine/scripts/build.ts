@@ -1,6 +1,5 @@
 import { cp, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { createRequire } from 'node:module'
 
 const PLATFORMS = [
   'linux-x64',
@@ -62,9 +61,8 @@ const connectorBuild = Bun.spawn(
 if ((await connectorBuild.exited) !== 0) process.exit(1)
 
 // Bun: the isolated install lets only @duckdb/node-bindings, which depends on it, resolve the platform package.
-const require = createRequire(createRequire(join(root, 'package.json')).resolve('@duckdb/node-api'))
-const bindings = dirname(
-  createRequire(require.resolve('@duckdb/node-bindings')).resolve(`${binding}/package.json`),
-)
+const nodeApi = Bun.resolveSync('@duckdb/node-api', root)
+const nodeBindings = Bun.resolveSync('@duckdb/node-bindings', dirname(nodeApi))
+const bindings = dirname(Bun.resolveSync(`${binding}/package.json`, dirname(nodeBindings)))
 await cp(bindings, join(dist, 'node_modules', binding), { recursive: true, dereference: true })
 console.log(`copied ${binding} → dist/node_modules`)

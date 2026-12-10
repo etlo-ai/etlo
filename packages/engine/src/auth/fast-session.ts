@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { timingSafeEqual } from 'node:crypto'
 import { NotAMember, type Principal, type SessionUse } from './principal.ts'
 import { roleOf, type MemberRow } from './members.ts'
 
@@ -50,7 +50,7 @@ function verifySignedToken(rawEncoded: string, secret: string): string | null {
   const signature = decoded.slice(dot + 1)
   if (signature.length !== BASE64_SHA256_LEN) return null
   const got = Buffer.from(signature, 'base64')
-  const expected = createHmac('sha256', secret).update(token).digest()
+  const expected = new Bun.CryptoHasher('sha256', secret).update(token).digest()
   if (got.length !== expected.length || !timingSafeEqual(got, expected)) return null
   return token
 }

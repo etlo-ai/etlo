@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { connectionFailed, errorMessage } from '@etlo/connector-sdk'
 import type { LanguageModel } from 'ai'
 import { z } from 'zod'
@@ -219,7 +218,7 @@ export class AgentModelCatalog {
   ): Promise<AgentModelList> {
     const fallback = builtInModels(provider)
     if (!credential) return fallback
-    const key = `${provider}:${createHash('sha256').update(credential.apiKey).digest('hex')}`
+    const key = `${provider}:${new Bun.CryptoHasher('sha256').update(credential.apiKey).digest('hex')}`
     const cached = this.cache.get(key)
     if (cached && cached.expires > Date.now()) return { provider, models: cached.models, source: 'provider' }
     try {

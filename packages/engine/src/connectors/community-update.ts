@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { parseCommunityId, scriptsNamed, versionIsNewer } from '@etlo/connector-sdk'
 import { loadDeclarativeSdk } from '../shared/lazy-sdk.ts'
 import type { AddedFrom, CommunitySpec, ConnectorCopy } from './registry.ts'
@@ -21,9 +20,7 @@ export function specsMatchIgnoringId(copy: unknown, added: unknown) {
 }
 
 export function specContentHash(spec: unknown) {
-  return createHash('sha256')
-    .update(canonicalJson(withoutId(spec)))
-    .digest('hex')
+  return new Bun.CryptoHasher('sha256').update(canonicalJson(withoutId(spec))).digest('hex')
 }
 
 export function isCopyEdited(copy: unknown, addedFrom: AddedFrom | null): boolean | null {

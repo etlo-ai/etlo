@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { crc32, deflateRawSync } from 'node:zlib'
 import { noDial, type Connector, type ConnectorContext, type ReadMessage } from '../connector.ts'
 import { testConnector } from '../testing.ts'
 import { connectorFromSpec, parseConnectorSpec, type ConnectorSpecInput } from './interpreter.ts'
@@ -10,7 +9,7 @@ type StreamInput = ConnectorSpecInput['streams'][number]
 
 interface ZipFixtureEntry {
   name: string
-  data: Uint8Array | string
+  data: Uint8Array<ArrayBuffer> | string
   method?: 'stored' | 'deflate'
   dataDescriptor?: boolean
   zip64?: boolean
@@ -37,8 +36,8 @@ function buildZip(entries: ZipFixtureEntry[], options: { forceZip64Eocd?: boolea
     const nameBytes = encoder.encode(entry.name)
     const raw = typeof entry.data === 'string' ? encoder.encode(entry.data) : entry.data
     const method = entry.method === 'stored' ? 0 : 8
-    const compressed = method === 0 ? raw : new Uint8Array(deflateRawSync(raw))
-    const crc = entry.overrideCrc32 ?? crc32(raw)
+    const compressed = method === 0 ? raw : Bun.deflateSync(raw)
+    const crc = entry.overrideCrc32 ?? Bun.hash.crc32(raw)
     const uncomp = BigInt(raw.length)
     const comp = BigInt(compressed.length)
     const flags = (entry.dataDescriptor ? 0x0008 : 0) | 0x0800

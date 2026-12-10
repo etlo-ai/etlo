@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from 'bun:test'
-import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -14,7 +13,7 @@ afterEach(cleanup)
 const fakeCli = (name: string, version = '1.0.0') =>
   new TextEncoder().encode(`#!/bin/sh\necho "${name} ${version}"\n`)
 
-const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
 
 const clis = { claude: { name: 'Claude', cli: 'Claude Code' }, chatgpt: { name: 'ChatGPT', cli: 'Codex' } }
 

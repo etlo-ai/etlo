@@ -1,9 +1,8 @@
 import { afterAll } from 'bun:test'
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import {
   noDial,
   hostNames,
@@ -125,7 +124,8 @@ async function undoNewestFirst(undos: (() => unknown)[], stage: string) {
 }
 
 export const testConnectorEntry =
-  process.env.ETLO_TEST_CONNECTOR_BUNDLE || fileURLToPath(new URL('./connector-entry.ts', import.meta.url))
+  process.env.ETLO_TEST_CONNECTOR_BUNDLE ||
+  Bun.fileURLToPath(new URL('./connector-entry.ts', import.meta.url))
 
 // ADR 0002
 export class InProcessLauncher implements ConnectorLauncher {
@@ -323,7 +323,7 @@ export const streamRecordsOf = (engine: Engine) => metaOf(engine).streamRecords
 
 export function holdOut(engine: Engine, sourceId: string, stream: string) {
   const { syncRuns } = metaOf(engine)
-  const runId = `held-out-${sourceId}-${stream}-${randomUUID()}`
+  const runId = `held-out-${sourceId}-${stream}-${crypto.randomUUID()}`
   const error = `${stream} needs repair: it read no rows, where its last successful sync read some`
   syncRuns.startRun(runId, sourceId, SCHEDULER)
   syncRuns.finishRun(runId, sourceId, {

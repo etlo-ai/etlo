@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { bearer, invitedUser, LAUNCH, members, servedEngine, setUp } from '../auth/accounts-fixtures.ts'
 import type { AccessTokenSummary, CreatedAccessToken } from '../db/meta/index.ts'
@@ -44,7 +43,7 @@ describe('access tokens, over the HTTP API', () => {
     const store = new Database(metadataPath, { readonly: true })
     const stored = store.query<{ token_hash: Uint8Array }, []>('select token_hash from access_tokens').all()
     store.close()
-    const digest = createHash('sha256').update(token.token).digest()
+    const digest = new Bun.CryptoHasher('sha256').update(token.token).digest()
     expect(stored.map((row) => Buffer.from(row.token_hash).equals(digest))).toEqual([true])
     const onDisk = await Promise.all(
       [metadataPath, `${metadataPath}-wal`].map((path) => readFile(path).catch(() => Buffer.alloc(0))),

@@ -2,9 +2,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const PRELOAD = fileURLToPath(new URL('./test-preload.ts', import.meta.url))
+const PRELOAD = join(import.meta.dir, 'test-preload.ts')
 
 const STARTS_CLEAN = 'starts from the real clock, real timers, UTC and the real fetch'
 const CLOCK_REAL_AGAIN = 'the test after a late write reads the real clock'

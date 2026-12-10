@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { parseDuration } from '../duration.ts'
 
 export interface ExpressionFunction {
@@ -196,7 +195,7 @@ function parseJson(text: string) {
 }
 
 function hash(text: string) {
-  return createHash('sha256').update(text).digest('hex').slice(0, 16)
+  return new Bun.CryptoHasher('sha256').update(text).digest('hex').slice(0, 16)
 }
 
 export const EXPRESSION_FUNCTIONS: ExpressionFunction[] = [

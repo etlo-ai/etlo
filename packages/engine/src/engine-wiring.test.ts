@@ -4,7 +4,6 @@ import { Database } from 'bun:sqlite'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defineConnector, type Connector } from '@etlo/connector-sdk'
 import { builtInConnectors } from '@etlo/connectors'
 import type { HostSessionOptions } from './browser/protocol.ts'
@@ -157,7 +156,7 @@ test("a sync whose reads fail after its connector's session opened closes that s
   expect(launcher.closed).toBe(1)
 })
 
-const engineFolder = fileURLToPath(new URL('..', import.meta.url))
+const engineFolder = join(import.meta.dir, '..')
 
 const HOLD_WAREHOUSE = `
 import { DuckDBInstance } from '@duckdb/node-api'

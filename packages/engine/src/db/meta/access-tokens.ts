@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Database as Sqlite } from 'bun:sqlite'
 import { ACCESS_TOKEN_PREFIX } from '@etlo/connector-sdk'
 
@@ -66,7 +66,7 @@ function summaryOf(row: AccessTokenRow): AccessTokenSummary {
   }
 }
 
-const digestOf = (raw: string) => createHash('sha256').update(raw).digest()
+const digestOf = (raw: string) => new Bun.CryptoHasher('sha256').update(raw).digest()
 
 const MARK_USED_THROTTLE_MS = 60_000
 
@@ -89,7 +89,7 @@ export class AccessTokens {
     const token = `${ACCESS_TOKEN_PREFIX}${secret}`
     const hint = `${ACCESS_TOKEN_PREFIX}…${secret.slice(-HINT_CHARS)}`
     const summary: AccessTokenSummary = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       name,
       role,
       hint,

@@ -3,7 +3,6 @@ import { connectorFromSpec, parseConnectorSpec } from '@etlo/connector-sdk/decla
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { crc32, deflateRawSync } from 'node:zlib'
 import {
   cleanup,
   connectorContext,
@@ -24,7 +23,7 @@ afterEach(cleanup)
 
 interface ZipEntryFixture {
   name: string
-  data: Uint8Array | string
+  data: Uint8Array<ArrayBuffer> | string
   method?: 'stored' | 'deflate'
   overrideUncompressedSize?: number
 }
@@ -38,8 +37,8 @@ function buildZip(entries: ZipEntryFixture[]): Uint8Array {
     const nameBytes = encoder.encode(entry.name)
     const raw = typeof entry.data === 'string' ? encoder.encode(entry.data) : entry.data
     const method = entry.method === 'stored' ? 0 : 8
-    const compressed = method === 0 ? raw : new Uint8Array(deflateRawSync(raw))
-    const crc = crc32(raw)
+    const compressed = method === 0 ? raw : Bun.deflateSync(raw)
+    const crc = Bun.hash.crc32(raw)
     const uncompSize = entry.overrideUncompressedSize ?? raw.length
 
     const lfh = new Uint8Array(30 + nameBytes.length)

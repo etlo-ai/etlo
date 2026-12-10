@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { crc32, deflateRawSync } from 'node:zlib'
 import { connectorFromSpec, parseConnectorSpec } from '@etlo/connector-sdk/declarative'
 import {
   cleanup,
@@ -385,15 +384,15 @@ describe('xml and json_array file stream sync', () => {
   })
 })
 
-function buildStreamingZip(entries: { name: string; data: Uint8Array }[]): Uint8Array {
+function buildStreamingZip(entries: { name: string; data: Uint8Array<ArrayBuffer> }[]): Uint8Array {
   const localParts: Uint8Array[] = []
   const centralParts: Uint8Array[] = []
   let offset = 0
   const encoder = new TextEncoder()
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name)
-    const compressed = new Uint8Array(deflateRawSync(entry.data))
-    const crc = crc32(entry.data)
+    const compressed = Bun.deflateSync(entry.data)
+    const crc = Bun.hash.crc32(entry.data)
     const flags = 0x0008 | 0x0800
     const lfh = new Uint8Array(30 + nameBytes.length)
     const lv = new DataView(lfh.buffer)

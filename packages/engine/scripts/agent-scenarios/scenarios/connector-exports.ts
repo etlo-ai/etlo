@@ -1,4 +1,3 @@
-import { crc32, deflateRawSync } from 'node:zlib'
 import {
   lastTestPassed,
   noScript,
@@ -45,8 +44,8 @@ function singleEntryZip(name: string, content: string): Uint8Array {
   const encoder = new TextEncoder()
   const nameBytes = encoder.encode(name)
   const raw = encoder.encode(content)
-  const compressed = new Uint8Array(deflateRawSync(raw))
-  const crc = crc32(raw)
+  const compressed = Bun.deflateSync(raw)
+  const crc = Bun.hash.crc32(raw)
 
   const lfh = new Uint8Array(30 + nameBytes.length)
   const lv = new DataView(lfh.buffer)

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -44,7 +43,7 @@ function parsed(key: string, passphrase?: string): ParsedKey {
 }
 
 const fingerprintOf = (publicKey: string) =>
-  `SHA256:${createHash('sha256').update(parsed(publicKey).getPublicSSH()).digest('base64').replace(/=+$/, '')}`
+  `SHA256:${new Bun.CryptoHasher('sha256').update(parsed(publicKey).getPublicSSH()).digest('base64').replace(/=+$/, '')}`
 
 function generatedMaybeMalformed(type: 'ed25519' | 'rsa', passphrase?: string) {
   const encrypted = passphrase ? { passphrase, cipher: 'aes256-ctr', rounds: 1 } : undefined

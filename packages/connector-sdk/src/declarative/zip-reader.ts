@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { open, unlink, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -91,7 +90,7 @@ export async function* zipEntries(
   body: ReadableStream<Bytes>,
   options: ZipReadOptions,
 ): AsyncGenerator<ZipEntryStream> {
-  const tempPath = join(tmpdir(), `etlo-zip-${randomUUID()}.zip`)
+  const tempPath = join(tmpdir(), `etlo-zip-${crypto.randomUUID()}.zip`)
   const handle = await open(tempPath, 'wx+', 0o600)
   try {
     const fileSize = await spoolToHandle(body, handle, options.limits.maxCompressedBytes, options.signal)
