@@ -40,28 +40,62 @@ describe('EngineLog', () => {
     expect(read('engine.log')).toBe('fresh\n')
   })
 
-  test('a line the engine’s logger wrote is echoed in its level’s colour, and any other line as it came', () => {
+  test('a line the engine’s logger wrote is echoed with styled time, level, scope and message, while engine.log stays plain', () => {
     const engineLines: string[] = []
     const logger = createLogger({ level: 'debug', write: (line) => engineLines.push(line.trimEnd()) })
     logger.debug('planning')
-    logger.info('listening')
-    logger.warn('slow query')
-    logger.error('sync failed')
+    logger.info('listening on http://127.0.0.1:62535')
+    logger.scoped('github').scoped('issues').warn('slow query')
+    logger.scoped('postgres').error('sync failed')
     const echoed: string[] = []
     const stdout = spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       echoed.push(String(chunk))
       return true
     })
     try {
-      const log = new EngineLog({ dir, echo: true })
+      const log = new EngineLog({ dir, echo: true, color: true })
       for (const line of engineLines) log.line(line)
+      log.note('info', 'Engine ready')
       log.line('    at Object.<anonymous> (main.ts:1:1)')
     } finally {
       stdout.mockRestore()
     }
 
-    expect(echoed.slice(0, 4).every((text) => text.startsWith('\x1b['))).toBe(true)
-    expect(echoed[4]).toBe('[engine]     at Object.<anonymous> (main.ts:1:1)\n')
+    expect(echoed[0]).toContain('\x1b[2mDEBUG\x1b[0m')
+    expect(echoed[0]).toContain('\x1b[36m[engine]\x1b[0m')
+    expect(echoed[1]).toContain('\x1b[1;32mINFO \x1b[0m')
+    expect(echoed[1]).toContain('\x1b[36m[engine]\x1b[0m')
+    expect(echoed[1]).toContain('\x1b[36mhttp://127.0.0.1:62535\x1b[0m')
+    expect(echoed[2]).toContain('\x1b[1;33mWARN \x1b[0m')
+    expect(echoed[2]).toContain('\x1b[94m[github/issues]\x1b[0m')
+    expect(echoed[2]).toContain('\x1b[33mslow query\x1b[0m')
+    expect(echoed[3]).toContain('\x1b[1;31mERROR\x1b[0m')
+    expect(echoed[3]).toContain('\x1b[94m[postgres]\x1b[0m')
+    expect(echoed[3]).toContain('\x1b[31msync failed\x1b[0m')
+    expect(echoed[4]).toContain('\x1b[35m[electron]\x1b[0m')
+    expect(echoed[4]).not.toContain('[engine]')
+    expect(echoed[5]).toBe('[engine]     at Object.<anonymous> (main.ts:1:1)\n')
+
+    const onDisk = read('engine.log')
+    expect(onDisk).not.toContain('\x1b[')
+    expect(onDisk).toContain(' info listening on http://127.0.0.1:62535\n')
+    expect(onDisk).toContain(' info [electron] Engine ready\n')
+  })
+
+  test('echo respects color: false without ANSI escapes', () => {
+    const echoed: string[] = []
+    const stdout = spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      echoed.push(String(chunk))
+      return true
+    })
+    try {
+      const log = new EngineLog({ dir, echo: true, color: false })
+      log.line('2026-12-08T18:00:03.423Z info [electron] Engine ready')
+    } finally {
+      stdout.mockRestore()
+    }
+    expect(echoed[0]).not.toContain('\x1b[')
+    expect(echoed[0]).toMatch(/^\d\d:\d\d:\d\d INFO  \[electron\] Engine ready\n$/)
   })
 
   test('note() writes a levelled line in the engine format', () => {
