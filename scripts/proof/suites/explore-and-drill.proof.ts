@@ -20,6 +20,17 @@ export default defineProof(async ({ page, goto, settled, audit, assertNoErrors }
     throw new Error('Exploring Closed-won revenue by month rendered no chart SVG series geometry')
   }
 
+  await goto('/?dashboard=sales')
+  await page.locator('[data-slot="widget-title"]', { hasText: 'Won revenue' }).first().hover()
+  await page.getByRole('button', { name: 'Explore Won revenue' }).click()
+  await settled()
+  const kpiExploreLayout = await audit()
+  if (kpiExploreLayout.violations.length > 0) {
+    throw new Error(
+      `Exploring Won revenue KPI had layout violations: ${JSON.stringify(kpiExploreLayout.violations)}`,
+    )
+  }
+
   await goto('/?metric=won_revenue')
   await page.getByRole('heading', { name: /Won revenue/i }).waitFor({ state: 'visible', timeout: 10_000 })
 

@@ -6,9 +6,12 @@ import { ident, literal, qualified } from './sql.ts'
 import { STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
 import { kindOf, toQueryResult } from './query-result.ts'
 import {
+  BOUNDED_EXPANSION_MACROS_SQL,
   divideMemoryLimit,
   duckdbConfig,
+  maxResultBytesOf,
   WAREHOUSE_STORAGE_VERSION,
+  warehouseBootstrapSql,
   type DuckDBSettings,
 } from './duckdb-config.ts'
 import { withTimeout } from './interruptible.ts'
@@ -99,31 +102,7 @@ export class DuckDB implements Warehouse {
     const db = new DuckDB(path, instance, writer, settings, settings.encryptionKey !== undefined)
     try {
       await db.write(async (conn) => {
-        await conn.run(`
-          create schema if not exists ${SYNC_SCHEMA};
-          create schema if not exists ${STAGE_SCHEMA};
-          create schema if not exists models;
-          create table if not exists ${SYNC_SCHEMA}.stream_state (
-            source_id varchar, stream varchar, state json, updated_at timestamp,
-            primary key (source_id, stream));
-          create table if not exists ${SYNC_SCHEMA}.stream_mode (
-            source_id varchar, stream varchar, mode varchar,
-            primary key (source_id, stream));
-          create table if not exists ${SYNC_SCHEMA}.stream_key (
-            source_id varchar, stream varchar, key json,
-            primary key (source_id, stream));
-          create table if not exists ${SYNC_SCHEMA}.stream_snapshot (
-            source_id varchar, stream varchar, completed_at timestamp,
-            primary key (source_id, stream));
-          create table if not exists ${SYNC_SCHEMA}.stream_resync (
-            source_id varchar, stream varchar, asked_at timestamp,
-            primary key (source_id, stream));
-          create table if not exists ${SYNC_SCHEMA}.source_state (
-            source_id varchar primary key, state json, updated_at timestamp);
-          create table if not exists ${SYNC_SCHEMA}.stream_names (
-            source_id varchar, stream varchar, source varchar, column_sources json,
-            primary key (source_id, stream));
-        `)
+        await conn.run(warehouseBootstrapSql(SYNC_SCHEMA, STAGE_SCHEMA))
       })
     } catch (error) {
       await db.close()
@@ -204,8 +183,14 @@ export class DuckDB implements Warehouse {
   // DuckDB: USE is per connection, so a new connection on an attached warehouse starts in the memory catalog.
   private async connect() {
     const conn = await this.instance.connect()
-    if (this.attached) await conn.run(`use ${WAREHOUSE_CATALOG}`)
-    return conn
+    try {
+      if (this.attached) await conn.run(`use ${WAREHOUSE_CATALOG}`)
+      await conn.run(BOUNDED_EXPANSION_MACROS_SQL)
+      return conn
+    } catch (error) {
+      conn.closeSync()
+      throw error
+    }
   }
 
   private async withReader<T>(fn: (reader: PooledReader) => Promise<T>): Promise<T> {
@@ -303,7 +288,10 @@ export class DuckDB implements Warehouse {
     signal?: AbortSignal,
   ): Promise<QueryResult & { truncated: boolean }> {
     const timeout = this.settings.queryTimeoutMs ?? QUERY_TIMEOUT_MS
-    return this.withReader((reader) => selectWithReader(reader, sql, maxRows, timeout, params, signal))
+    const maxBytes = maxResultBytesOf(this.settings)
+    return this.withReader((reader) =>
+      selectWithReader(reader, sql, maxRows, timeout, params, signal, maxBytes),
+    )
   }
 
   explainJson(sql: string, ms: number): Promise<string | null> {

@@ -455,6 +455,22 @@ describe('diagnosePartitionSafety', () => {
       ),
       ['unsafe-node'],
     )
+    expectReasons(
+      await diagnose(
+        db,
+        'select event_date, sum(val) from analytics.items group by grouping sets (())',
+        'event_date',
+      ),
+      ['unsafe-node', 'missing-group-by'],
+    )
+    expectReasons(
+      await diagnose(
+        db,
+        'select event_date, val from analytics.items union all select event_date, val from analytics.other limit 10',
+        'event_date',
+      ),
+      ['unsafe-node'],
+    )
 
     expectReasons(
       await diagnose(
@@ -507,6 +523,22 @@ describe('diagnosePartitionSafety', () => {
       ),
       ['non-date-preserving'],
     )
+    expectReasons(
+      await diagnose(
+        db,
+        'select lower(event_date) as event_date, sum(val) from analytics.items group by 1',
+        'event_date',
+      ),
+      ['non-date-preserving'],
+    )
+    expectReasons(
+      await diagnose(
+        db,
+        "select local_time(created_at + interval '1 day')::date as day, sum(val) from analytics.items group by 1",
+        'day',
+      ),
+      ['non-date-preserving'],
+    )
 
     expectReasons(
       await diagnose(db, 'select event_date, sum(val) from analytics.items group by category', 'event_date'),
@@ -517,6 +549,22 @@ describe('diagnosePartitionSafety', () => {
       await diagnose(
         db,
         'select event_date, val from analytics.items union select event_date, val from analytics.other',
+        'event_date',
+      ),
+      ['unsupported-set-op'],
+    )
+    expectReasons(
+      await diagnose(
+        db,
+        'select event_date, val from analytics.items except all select event_date, val from analytics.other',
+        'event_date',
+      ),
+      ['unsupported-set-op'],
+    )
+    expectReasons(
+      await diagnose(
+        db,
+        'select event_date, val from analytics.items intersect all select event_date, val from analytics.other',
         'event_date',
       ),
       ['unsupported-set-op'],

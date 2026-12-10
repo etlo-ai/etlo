@@ -285,7 +285,8 @@ describe('SQL editor', () => {
 
   test('only runs a single SELECT', async () => {
     await expect(engine.runSql(owner, 'delete from demo.deal')).rejects.toThrow('Only SELECT')
-    await expect(engine.runSql(owner, 'select 1; drop table demo.deal')).rejects.toThrow('one statement')
+    await expect(engine.runSql(owner, 'select 1; drop table demo.deal')).rejects.toThrow('Only SELECT')
+    await expect(engine.runSql(owner, 'select 1; select 2')).rejects.toThrow('exactly one SELECT')
     await expect(engine.runSql(owner, '   ')).rejects.toThrow()
     expect(await count('select count(*) as n from demo.deal')).toBeGreaterThan(0)
   })
@@ -297,9 +298,12 @@ describe('schema for editor completion', () => {
     expect(schema['demo.deal']).toContain('amount')
     expect(schema['models.deals']).toBeDefined()
     expect(
-      await count(
-        `select count(*) as n from information_schema.columns where table_name = 'deal' and column_name = '_sync_errors'`,
-      ),
+      (
+        await duckdbOf(engine).select(
+          `select count(*) as n from information_schema.columns where table_name = 'deal' and column_name = '_sync_errors'`,
+          1,
+        )
+      ).rows[0]!.n,
     ).toBeGreaterThan(0)
     for (const [table, columns] of Object.entries(schema)) {
       expect(table).not.toMatch(/^(_sync|information_schema|pg_catalog)/)

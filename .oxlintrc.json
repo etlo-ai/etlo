@@ -677,7 +677,7 @@
               "apps/desktop/src/features/dashboard/widgets/dense-bars.tsx": 1,
               "apps/desktop/src/features/dashboard/widgets/dense-lines.tsx": 1,
               "apps/desktop/src/features/dashboard/widgets/funnel-widget.tsx": 2,
-              "apps/desktop/src/features/dashboard/widgets/kpi-point.tsx": 3,
+              "apps/desktop/src/features/dashboard/widgets/kpi-point.tsx": 2,
               "apps/desktop/src/features/dashboard/widgets/kpi-widget.tsx": 1,
               "apps/desktop/src/features/dashboard/widgets/pie-widget.tsx": 1,
               "apps/desktop/src/features/data/tables/lineage-flow-nodes.tsx": 2,

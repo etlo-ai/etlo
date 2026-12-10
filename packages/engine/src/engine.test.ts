@@ -100,12 +100,11 @@ describe('reads', () => {
     const engine = await sharedDemo()
     expect((await engine.query(owner, 'select count(*) as n from demo.deal')).rows[0]!.n).toBeGreaterThan(0)
     await expect(engine.query(owner, 'delete from demo.deal')).rejects.toThrow('Only SELECT')
-    await expect(engine.query(owner, 'select 1; drop table demo.deal')).rejects.toThrow(
-      'Expected one statement',
-    )
+    await expect(engine.query(owner, 'select 1; drop table demo.deal')).rejects.toThrow('Only SELECT')
+    await expect(engine.query(owner, 'select 1; select 2')).rejects.toThrow('exactly one SELECT')
     await expect(
       engine.query(owner, `copy (select 1) to '${workspaceOf(engine).root}/x.csv'`),
-    ).rejects.toThrow('disabled by configuration')
+    ).rejects.toThrow('Only SELECT')
     expect((await engine.query(owner, 'select count(*) as n from demo.deal')).rows[0]!.n).toBeGreaterThan(0)
   })
 

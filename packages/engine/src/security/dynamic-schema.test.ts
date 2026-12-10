@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { defineConnector, type StreamSchema } from '@etlo/connector-sdk'
 import {
   cleanup,
+  duckdbOf,
   inProcess,
   metaOf,
   openTestEngine,
@@ -207,9 +208,9 @@ describe('evolved column security', () => {
     expect(outcome.error).not.toContain(secret)
     expect(outcome.error?.toLowerCase()).not.toContain(lower)
 
-    const columns = await engine.query(
-      owner,
+    const columns = await duckdbOf(engine).select(
       `select column_name from information_schema.columns where table_schema = 'echoing_evolve' and table_name = 'item'`,
+      100,
     )
     expect(JSON.stringify(columns.rows).toLowerCase()).not.toContain(lower)
 
@@ -257,9 +258,9 @@ describe('evolved column security', () => {
     expect(outcome.error).toContain('secret')
     expect(outcome.error?.toLowerCase()).not.toContain(normalized)
 
-    const columns = await engine.query(
-      owner,
+    const columns = await duckdbOf(engine).select(
       `select column_name from information_schema.columns where table_schema = 'leaky_schema' and table_name = 'item'`,
+      100,
     )
     expect(JSON.stringify(columns.rows).toLowerCase()).not.toContain(normalized)
   })

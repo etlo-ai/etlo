@@ -18,7 +18,7 @@ import {
   type KpiProgress,
   type KpiTone,
 } from '~/features/dashboard/widgets/kpi'
-import { KpiComparisonPoint } from '~/features/dashboard/widgets/kpi-point'
+import { KpiComparisonPoint, KpiPoint } from '~/features/dashboard/widgets/kpi-point'
 import { KpiSparkline } from '~/features/dashboard/widgets/kpi-sparkline'
 import { labelStyle, printStyle } from '~/features/dashboard/widgets/print-style'
 import { useElementWidth } from '~/hooks/use-element-width'
@@ -33,6 +33,7 @@ interface KpiValueProps {
   currency?: string
   inEditor?: boolean
   numberIsPoint?: boolean
+  onPickNumber?: (pick: ChartPick) => void
   onPickComparison?: (pick: ChartPick) => void
 }
 
@@ -112,6 +113,7 @@ export function KpiValue({
   currency,
   inEditor = false,
   numberIsPoint = false,
+  onPickNumber,
   onPickComparison,
 }: KpiValueProps) {
   const { value, previous, trend, goal } = kpiReading(result, widget.goal)
@@ -137,17 +139,19 @@ export function KpiValue({
   )
   const comparisonText = change ? kpiChangeLabel(wordings, change.text, width) : null
   const progress = kpiProgress(value, goal, { lowerIsBetter: widget.lowerIsBetter })
-  const copyable = !inEditor && !numberIsPoint && value !== null && value !== undefined
+  const copyable = !inEditor && !numberIsPoint && !onPickNumber && value !== null && value !== undefined
 
   return (
     <div ref={ref} className="flex min-h-0 min-w-0 flex-col gap-1">
-      <KpiNumberBlock
-        copyText={copyText}
-        text={fit.text}
-        fontSizePx={fit.fontSizePx}
-        unit={style.unit}
-        copyable={copyable}
-      />
+      <KpiPoint title={widget.title} onPick={onPickNumber}>
+        <KpiNumberBlock
+          copyText={copyText}
+          text={fit.text}
+          fontSizePx={fit.fontSizePx}
+          unit={style.unit}
+          copyable={copyable}
+        />
+      </KpiPoint>
       {change && (
         <KpiComparisonPoint title={widget.title} onPick={onPickComparison}>
           <Tooltip>

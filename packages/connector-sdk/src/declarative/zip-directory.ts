@@ -326,25 +326,31 @@ function validateEntry(entry: ZipEntry) {
 
 function matchesGlob(name: string, pattern: string): boolean {
   const normalizedPattern = pattern.replaceAll('\\', '/').replace(/^\.\//, '')
-  return matchSegments(name.split('/'), 0, normalizedPattern.split('/'), 0)
+  return matchSegments(name.split('/'), normalizedPattern.split('/'))
 }
 
-function matchSegments(name: string[], ni: number, pattern: string[], pi: number): boolean {
-  while (pi < pattern.length) {
-    const pat = pattern[pi] ?? ''
+function matchSegments(name: string[], pattern: string[]): boolean {
+  let ni = 0
+  let pi = 0
+  let starPi = -1
+  let starNi = 0
+  while (ni < name.length) {
+    const pat = pattern[pi]
     if (pat === '**') {
-      if (pi === pattern.length - 1) return true
-      for (let skip = ni; skip <= name.length; skip++) {
-        if (matchSegments(name, skip, pattern, pi + 1)) return true
-      }
+      starPi = pi++
+      starNi = ni
+    } else if (pat !== undefined && matchSegment(name[ni] ?? '', pat)) {
+      ni++
+      pi++
+    } else if (starPi !== -1) {
+      pi = starPi + 1
+      ni = ++starNi
+    } else {
       return false
     }
-    if (ni >= name.length) return false
-    if (!matchSegment(name[ni] ?? '', pat)) return false
-    ni++
-    pi++
   }
-  return ni === name.length
+  while (pattern[pi] === '**') pi++
+  return pi === pattern.length
 }
 
 function matchSegment(text: string, pattern: string): boolean {

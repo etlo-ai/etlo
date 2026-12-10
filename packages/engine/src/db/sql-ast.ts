@@ -119,6 +119,7 @@ export interface AstTableExtraction {
   references: AstTableReference[]
   tableFunctions: string[]
   functions: string[]
+  qualifiedFunctions: string[]
   shows: AstShowReference[]
 }
 
@@ -314,11 +315,20 @@ function recordTableRef(obj: Record<string, unknown>, ctes: ReadonlySet<string>,
   }
 }
 
+function recordQualifiedFunction(fn: Record<string, unknown>, out: MutableExtraction) {
+  const catalog = lowerString(fn.catalog)
+  const schema = lowerString(fn.schema)
+  if (catalog === '' && schema === '') return
+  const name = lowerString(fn.function_name)
+  out.qualifiedFunctions.push([catalog, schema, name].filter((part) => part !== '').join('.'))
+}
+
 function walkTableFunction(obj: Record<string, unknown>, ctes: ReadonlySet<string>, out: MutableExtraction) {
   const fn = obj.function
   if (isRecord(fn)) {
     const name = lowerString(fn.function_name)
     out.tableFunctions.push(name)
+    recordQualifiedFunction(fn, out)
     if (name === 'query_table') {
       out.hasDynamicQuery = true
       extractQueryTableArgs(fn, out)
@@ -370,7 +380,10 @@ function walkObject(obj: Record<string, unknown>, ctes: ReadonlySet<string>, out
     walkRecursiveCte(obj, ctes, out)
     return
   }
-  if (obj.class === 'FUNCTION') out.functions.push(lowerString(obj.function_name))
+  if (obj.class === 'FUNCTION') {
+    out.functions.push(lowerString(obj.function_name))
+    recordQualifiedFunction(obj, out)
+  }
   if (obj.type === 'SHOW_REF') {
     out.shows.push({ showType: lowerString(obj.show_type), ofQuery: isRecord(obj.query) })
   }
@@ -398,6 +411,7 @@ export function extractTablesFromAst(statements: readonly SqlAstStatement[]): As
     references: [],
     tableFunctions: [],
     functions: [],
+    qualifiedFunctions: [],
     shows: [],
   }
   walkValue(statements, new Set(), out)

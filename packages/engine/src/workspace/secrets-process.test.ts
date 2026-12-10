@@ -176,12 +176,13 @@ describe('engine process', () => {
           expect(team.hasApiKey).toBe(true)
           expect((await fetch(`${base}/w/other/api/settings`, { headers })).status).toBe(404)
 
-          const memory = await fetch(`${base}/api/query`, {
+          const refused = await fetch(`${base}/api/query`, {
             method: 'POST',
             headers,
             body: JSON.stringify({ sql: `select current_setting('memory_limit') as memory` }),
           })
-          expect(await memory.json()).toMatchObject({ rows: [{ memory: '256.0 MiB' }] })
+          expect(refused.status).toBe(400)
+          expect(await refused.json()).toMatchObject({ error: expect.stringContaining('current_setting') })
 
           const preflight = await fetch(`${base}/api/overview`, {
             method: 'OPTIONS',
@@ -192,6 +193,7 @@ describe('engine process', () => {
           void child.stdin.end()
           expect(await child.exited).toBe(0)
           const log = await new Response(child.stderr).text()
+          expect(log).toContain('DuckDB runs with 256.0 MiB of memory')
           expect(log).toContain('created a new secrets key')
           expect(log).toContain('engine listening on http://0.0.0.0:')
           expect(log).toContain('confined to each workspace')

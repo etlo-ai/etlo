@@ -43,6 +43,7 @@ export const CURATED_TARGETS: readonly MutationTarget[] = [
     stage1: ['packages/connector-sdk/src/redact.test.ts'],
     stage2: [
       'packages/engine/src/security/secrets.test.ts',
+      'packages/engine/src/security/like-filter-redaction.test.ts',
       'packages/engine/src/security/connector-masking.test.ts',
       'packages/engine/src/security/credential-reads.test.ts',
       'packages/engine/src/security/mcp-access-tokens.test.ts',
@@ -113,7 +114,10 @@ export const CURATED_TARGETS: readonly MutationTarget[] = [
   {
     file: 'packages/connector-sdk/src/declarative/zip-directory.ts',
     group: 'security',
-    stage1: ['packages/connector-sdk/src/declarative/zip-files.test.ts'],
+    stage1: [
+      'packages/connector-sdk/src/declarative/zip-files.test.ts',
+      'packages/connector-sdk/src/declarative/zip-directory-glob.test.ts',
+    ],
     stage2: [
       'packages/engine/src/security/file-archives.test.ts',
       'packages/engine/src/security/file-streams.test.ts',

@@ -489,7 +489,7 @@ describe('background compaction in Engine', () => {
     expect(lines.map((line) => line.message).join('\n')).not.toContain(TEST_WAREHOUSE_KEY)
     expect(await fingerprints(engine, 'sample', 'deal')).toEqual(beforeFp)
     expect((await engine.query(owner, 'select n from models.after_churn')).rows).toEqual([{ n: 20000 }])
-    await expect(engine.query(owner, "select * from read_csv('/etc/passwd')")).rejects.toThrow(
+    await expect(db.select("select * from read_csv('/etc/passwd')", 1)).rejects.toThrow(
       'disabled by configuration',
     )
 

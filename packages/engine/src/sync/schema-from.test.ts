@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, openTestEngine, owner, workspaceOf } from '../testing/harness.ts'
+import { cleanup, duckdbOf, openTestEngine, owner, workspaceOf } from '../testing/harness.ts'
 import { localServer } from '../security/fixtures.ts'
 
 afterEach(cleanup)
@@ -84,9 +84,9 @@ describe('declarative schemaFrom on real DuckDB', () => {
     expect(requestedProperties).toEqual(['deal_score,legacy_flag,Q1 Sales!,Q1 Sales?'])
     expect(requestedSince).toEqual([null])
 
-    const firstTypes = await engine.query(
-      owner,
+    const firstTypes = await duckdbOf(engine).select(
       `select column_name, data_type from information_schema.columns where table_schema = 'crm' and table_name = 'contact' order by column_name`,
+      100,
     )
     expect(Object.fromEntries(firstTypes.rows.map((row) => [row.column_name, row.data_type]))).toMatchObject({
       id: 'BIGINT',
@@ -114,9 +114,9 @@ describe('declarative schemaFrom on real DuckDB', () => {
     expect(second.warnings).toEqual([])
     expect(requestedSince).toEqual([null, null])
 
-    const secondTypes = await engine.query(
-      owner,
+    const secondTypes = await duckdbOf(engine).select(
       `select column_name, data_type from information_schema.columns where table_schema = 'crm' and table_name = 'contact' order by column_name`,
+      100,
     )
     expect(Object.fromEntries(secondTypes.rows.map((row) => [row.column_name, row.data_type]))).toMatchObject(
       {

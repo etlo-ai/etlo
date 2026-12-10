@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, openTestEngine, owner, workspaceOf } from '../testing/harness.ts'
+import { cleanup, duckdbOf, openTestEngine, owner, workspaceOf } from '../testing/harness.ts'
 import { localServer } from '../security/fixtures.ts'
 
 afterEach(cleanup)
@@ -426,9 +426,9 @@ describe('source lifecycle stream selection with streamTemplates', () => {
     expect((await workspaceOf(engine).source('sheets'))?.streams).toEqual({ order: { enabled: true } })
     expect((await engine.sync(owner, 'sheets')).status).toBe('succeeded')
 
-    const tablesAfterFirst = await engine.query(
-      owner,
+    const tablesAfterFirst = await duckdbOf(engine).select(
       `select table_name from information_schema.tables where table_schema = 'sheets' order by table_name`,
+      100,
     )
     expect(tablesAfterFirst.rows.map((r) => r.table_name)).toEqual(['order'])
     expect((await engine.query(owner, 'select id, total from sheets."order"')).rows).toEqual([
