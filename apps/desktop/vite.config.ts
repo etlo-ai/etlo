@@ -183,6 +183,8 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       react(),
       babel({
+        parallel: !proofMode,
+        sourceMap: command === 'serve',
         presets: [reactCompilerPreset()],
         plugins: proofMode ? [reviewLocBabelPlugin] : [],
       }),

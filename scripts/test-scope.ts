@@ -21,6 +21,7 @@ const FULL_SUITE_FILES = new Set([
   'scripts/test-cache.ts',
   'scripts/test-runs.ts',
   'scripts/test-rerun.ts',
+  'scripts/test-partition.ts',
   'scripts/test-slots.ts',
   'scripts/test-scope.ts',
 ])

@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # The self-hosted engine: the compiled engine binary with DuckDB's native binding, the built renderer it serves
 # at /w/<id>/, and nothing else. Build from the repo root:
 #
@@ -8,12 +9,12 @@
 # the build stage under emulation.
 ARG BUN_VERSION=1.4.5
 
-# ---- build: dependencies from the lockfile, the renderer, the engine binary --------------------------------------
-FROM oven/bun:${BUN_VERSION} AS build
+# ---- deps: manifests and lockfile alone, so node_modules survives source edits ----------------------------------
+FROM oven/bun:${BUN_VERSION} AS deps
 WORKDIR /src
 
-# The manifests alone first, so the dependency layer survives source edits. Lifecycle scripts are skipped
-# because the only trusted one is Electron's, which downloads a desktop binary the image has no use for.
+# Lifecycle scripts are skipped because the only trusted one is Electron's, which downloads a desktop binary the
+# image has no use for. Mounting Bun's download cache keeps it out of the layer.
 COPY package.json bun.lock ./
 COPY patches/ patches/
 COPY apps/community/package.json apps/community/
@@ -25,20 +26,33 @@ COPY packages/live-value/package.json packages/live-value/
 COPY packages/theme/package.json packages/theme/
 COPY packages/calendar/package.json packages/calendar/
 COPY packages/charts/package.json packages/charts/
-RUN bun install --frozen-lockfile --ignore-scripts
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --ignore-scripts
 
-COPY . .
+# ---- duckdb-httpfs: pre-installs httpfs off deps alone so source edits never re-download it ---------------------
+FROM deps AS duckdb-httpfs
+# An encrypted warehouse needs DuckDB's httpfs extension, which DuckDB otherwise downloads at the engine's first
+# start. Fetching it here keeps the first start offline-safe and out of every container's life.
+RUN cd packages/engine && bun -e "const { DuckDBInstance } = await import('@duckdb/node-api'); const db = await DuckDBInstance.create(); const c = await db.connect(); await c.run('install httpfs'); console.log('httpfs installed')"
 
+# ---- ui-build: renderer only, stays cached across engine-only edits ---------------------------------------------
+FROM deps AS ui-build
+COPY tsconfig.base.json ./
+COPY packages/connector-sdk/ packages/connector-sdk/
+COPY packages/theme/ packages/theme/
+COPY packages/calendar/ packages/calendar/
+COPY packages/charts/ packages/charts/
+COPY packages/live-value/ packages/live-value/
+COPY apps/desktop/ apps/desktop/
 # Only Vite's part of the desktop `build` script: the Electron main/preload bundles are not served.
 RUN cd apps/desktop && bunx vite build
 
+# ---- engine-build: compiled engine + connector binaries, stays cached across UI-only edits ----------------------
+FROM deps AS engine-build
+COPY tsconfig.base.json ./
+COPY packages/ packages/
 # Compiles src/startup/main.ts for this platform and copies the matching @duckdb/node-bindings-linux-<arch> next to it.
 RUN cd packages/engine && bun scripts/build.ts
-
-# An encrypted warehouse needs DuckDB's httpfs extension, which DuckDB otherwise downloads at the engine's first
-# start. Fetching it here keeps the first start offline-safe and out of every container's life. It lands in
-# ~/.duckdb and is copied to the runtime user below.
-RUN cd packages/engine && bun -e "const { DuckDBInstance } = await import('@duckdb/node-api'); const db = await DuckDBInstance.create(); const c = await db.connect(); await c.run('install httpfs'); console.log('httpfs installed')"
 
 # ---- runtime ----------------------------------------------------------------------------------------------------
 # Same Debian release as the oven/bun image, so the binary and libduckdb.so meet the glibc they were built against.
@@ -53,9 +67,9 @@ RUN apt-get update \
  && mkdir -p /data /workspaces \
  && chown etlo:etlo /data /workspaces
 
-COPY --from=build --chown=etlo:etlo /src/packages/engine/dist /app/engine
-COPY --from=build --chown=etlo:etlo /src/apps/desktop/dist /app/ui
-COPY --from=build --chown=etlo:etlo /root/.duckdb /home/etlo/.duckdb
+COPY --from=engine-build --chown=etlo:etlo /src/packages/engine/dist /app/engine
+COPY --from=ui-build --chown=etlo:etlo /src/apps/desktop/dist /app/ui
+COPY --from=duckdb-httpfs --chown=etlo:etlo /root/.duckdb /home/etlo/.duckdb
 COPY --chown=etlo:etlo --chmod=755 deploy/entrypoint.sh /app/entrypoint.sh
 
 USER etlo

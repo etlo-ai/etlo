@@ -262,8 +262,6 @@
           "packages/engine/src/sync/sync-service.test.ts": 13300,
           "packages/engine/src/sync/sync.test.ts": 8000,
           "packages/engine/src/testing/browser-conformance.ts": 5600,
-          "packages/engine/src/testing/postgres/changes.live.test.ts": 11800,
-          "packages/engine/src/testing/postgres/replication.live.test.ts": 8800,
           "packages/theme/src/backdrop.test.ts": 5200,
           "packages/theme/src/resolve.test.ts": 5400
         }

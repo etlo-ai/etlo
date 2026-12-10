@@ -19,6 +19,8 @@ interface Drawn {
   requests: string[]
 }
 
+const WINDOW_CONCURRENCY = 6
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 500))
 
 const DRAW = (probe: Probe) => `(async () => {
@@ -38,6 +40,46 @@ const DRAW = (probe: Probe) => `(async () => {
   return kept
 })()`
 
+async function runWorker(
+  workerId: number,
+  probes: readonly Probe[],
+  nextIndex: () => number,
+  results: Drawn[],
+  allowed: Set<string>,
+  url: string,
+) {
+  const window = new BrowserWindow({
+    show: false,
+    width: 800,
+    height: 600,
+    paintWhenInitiallyHidden: true,
+    webPreferences: { partition: `theme-css-probe-${workerId}` },
+  })
+  let requests: string[] = []
+  window.webContents.session.webRequest.onBeforeRequest((details, answer) => {
+    if (allowed.has(details.url)) return answer({})
+    requests.push(details.url)
+    answer({ cancel: true })
+  })
+  try {
+    await window.loadURL(url)
+    for (;;) {
+      const index = nextIndex()
+      const probe = probes[index]
+      if (!probe) break
+      requests = []
+      const kept = (await window.webContents.executeJavaScript(DRAW(probe)).catch((error: unknown) => {
+        throw new Error(`The probe ${probe.name} didn't draw: ${String(error)}`)
+      })) as string
+      await settle()
+      results[index] = { name: probe.name, kept, requests }
+      await window.webContents.executeJavaScript('window.drawProbe(undefined)')
+    }
+  } finally {
+    window.destroy()
+  }
+}
+
 async function run() {
   if (!pageUrl || !probesFile || !userData) {
     throw new Error('theme-css-main needs ETLO_TEST_PAGE_URL, ETLO_TEST_PROBES and ETLO_TEST_USER_DATA')
@@ -46,26 +88,16 @@ async function run() {
   app.setPath('userData', userData)
   await app.whenReady()
   app.dock?.hide()
-  const window = new BrowserWindow({ show: false, width: 800, height: 600, paintWhenInitiallyHidden: true })
   const allowed = new Set([pageUrl, new URL('page.js', pageUrl).href])
-  let requests: string[] = []
-  window.webContents.session.webRequest.onBeforeRequest((details, answer) => {
-    if (allowed.has(details.url)) return answer({})
-    requests.push(details.url)
-    answer({ cancel: true })
-  })
-  await window.loadURL(pageUrl)
-  const drawn: Drawn[] = []
-  for (const probe of probes) {
-    requests = []
-    const kept = (await window.webContents.executeJavaScript(DRAW(probe)).catch((error: unknown) => {
-      throw new Error(`The probe ${probe.name} didn't draw: ${String(error)}`)
-    })) as string
-    await settle()
-    drawn.push({ name: probe.name, kept, requests })
-    await window.webContents.executeJavaScript('window.drawProbe(undefined)')
-  }
-  console.log(`THEME_CSS ${JSON.stringify(drawn)}`)
+  const results = Array.from<Drawn>({ length: probes.length })
+  let cursor = 0
+  const workers = Math.min(WINDOW_CONCURRENCY, probes.length)
+  await Promise.all(
+    Array.from({ length: workers }, (_, id) =>
+      runWorker(id, probes, () => cursor++, results, allowed, pageUrl),
+    ),
+  )
+  console.log(`THEME_CSS ${JSON.stringify(results)}`)
 }
 
 run().then(

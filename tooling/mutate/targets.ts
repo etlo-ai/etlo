@@ -46,7 +46,6 @@ export const CURATED_TARGETS: readonly MutationTarget[] = [
       'packages/engine/src/security/like-filter-redaction.test.ts',
       'packages/engine/src/security/connector-masking.test.ts',
       'packages/engine/src/security/credential-reads.test.ts',
-      'packages/engine/src/security/mcp-access-tokens.test.ts',
     ],
     includeSqlDurability: false,
   },
@@ -162,12 +161,15 @@ export const CURATED_TARGETS: readonly MutationTarget[] = [
   {
     file: 'packages/engine/src/sync/duckdb-merge.ts',
     group: 'sync',
-    stage1: ['packages/engine/src/sync/landing.test.ts', 'packages/engine/src/sync/landing-deletes.test.ts'],
-    stage2: [
+    stage1: [
+      'packages/engine/src/sync/landing-history.test.ts',
       'packages/engine/src/sync/landing-remove-deletes.test.ts',
       'packages/engine/src/sync/landing-remove-deletes-modes.test.ts',
+    ],
+    stage2: [
+      'packages/engine/src/sync/landing.test.ts',
+      'packages/engine/src/sync/landing-deletes.test.ts',
       'packages/engine/src/sync/landing-keys.test.ts',
-      'packages/engine/src/sync/landing-history.test.ts',
       'packages/engine/src/sync/landing-evolve.test.ts',
       'packages/engine/src/sync/crash-merge.test.ts',
     ],

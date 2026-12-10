@@ -1,22 +1,24 @@
-const CONCURRENCY = 3
+import { availableParallelism } from 'node:os'
+
+const CONCURRENCY = Math.min(6, Math.max(3, availableParallelism()))
 
 const projects = [
   'apps/desktop',
   'packages/engine',
-  'packages/connectors',
-  'packages/connector-sdk',
-  'apps/community',
-  'packages/theme',
-  'packages/theme/tsconfig.test.json',
-  'packages/calendar',
-  'packages/calendar/tsconfig.test.json',
-  'packages/charts',
-  'packages/charts/tsconfig.test.json',
-  'packages/live-value',
-  'packages/live-value/tsconfig.test.json',
   'scripts',
-  'tooling/mutate',
+  'packages/connector-sdk',
+  'packages/connectors',
+  'apps/community',
+  'packages/calendar/tsconfig.test.json',
   'tooling/oxlint-plugin',
+  'packages/theme/tsconfig.test.json',
+  'tooling/mutate',
+  'packages/charts/tsconfig.test.json',
+  'packages/theme',
+  'packages/live-value/tsconfig.test.json',
+  'packages/live-value',
+  'packages/calendar',
+  'packages/charts',
 ]
 
 interface TypecheckResult {

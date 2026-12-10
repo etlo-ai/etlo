@@ -1,12 +1,27 @@
 # The image is built from the repo root with deploy/Dockerfile. Dependencies are installed from the lockfile
 # inside the image, so nothing built or installed on the host goes into the context.
 .git
+.github
+.githooks
+.agents
+.claude
 node_modules
 **/node_modules
 **/dist
 **/dist-electron
 **/release
 **/out
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+docs
+scripts
+tooling
+apps/community/*
+!apps/community/package.json
+apps/desktop/conformance
+apps/desktop/scripts
 .etlo
 .etlo-mock
 # `bun run engine:auth` keeps a secrets key and an auth database here

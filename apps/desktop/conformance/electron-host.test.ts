@@ -50,7 +50,9 @@ beforeAll(async () => {
   const binary = createRequire(import.meta.url)('electron') as string
   // Electron: ELECTRON_RUN_AS_NODE, which a shell started by an Electron app may carry, starts it as plain Node.
   const { ELECTRON_RUN_AS_NODE: _runAsNode, ...inherited } = process.env
-  electron = Bun.spawn([binary, main], {
+  const linuxCiFlags =
+    process.platform === 'linux' && process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []
+  electron = Bun.spawn([binary, ...linuxCiFlags, main], {
     env: {
       ...inherited,
       ETLO_TEST_ENGINE_URL: `http://127.0.0.1:${server.port}`,

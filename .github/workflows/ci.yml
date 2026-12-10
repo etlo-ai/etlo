@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      tests: ${{ steps.filter.outputs.tests }}
       dst: ${{ steps.filter.outputs.dst }}
       postgres: ${{ steps.filter.outputs.postgres }}
       electron: ${{ steps.filter.outputs.electron }}
@@ -40,7 +39,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "tests=true" >> "$GITHUB_OUTPUT"
             echo "dst=true" >> "$GITHUB_OUTPUT"
             echo "postgres=true" >> "$GITHUB_OUTPUT"
             echo "electron=true" >> "$GITHUB_OUTPUT"
@@ -50,7 +48,6 @@ jobs:
           fi
 
           files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"
-          tests=false
           dst=false
           postgres=false
           electron=false
@@ -59,11 +56,6 @@ jobs:
 
           while IFS= read -r file; do
             [ -z "$file" ] && continue
-
-            case "$file" in
-              *.md|.agents/*|.claude/*) ;;
-              *) tests=true ;;
-            esac
 
             case "$file" in
               packages/engine/*|\
@@ -102,11 +94,15 @@ jobs:
             esac
 
             case "$file" in
+              *.test.ts|*.test.tsx|*.spec.ts|*.spec.tsx|\
+              apps/desktop/conformance/*|\
+              apps/desktop/scripts/*) ;;
               deploy/*|\
+              .dockerignore|\
               packages/*|\
               apps/desktop/*|\
               patches/*|\
-              package.json|bun.lock|.github/workflows/ci.yml)
+              package.json|bun.lock|tsconfig.base.json|.github/workflows/ci.yml)
                 docker=true
                 ;;
             esac
@@ -127,16 +123,15 @@ jobs:
             esac
           done <<< "$files"
 
-          echo "tests=$tests" >> "$GITHUB_OUTPUT"
           echo "dst=$dst" >> "$GITHUB_OUTPUT"
           echo "postgres=$postgres" >> "$GITHUB_OUTPUT"
           echo "electron=$electron" >> "$GITHUB_OUTPUT"
           echo "docker=$docker" >> "$GITHUB_OUTPUT"
           echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
-          echo "Changed scopes: tests=$tests dst=$dst postgres=$postgres electron=$electron docker=$docker mutate=$mutate"
+          echo "Changed scopes: dst=$dst postgres=$postgres electron=$electron docker=$docker mutate=$mutate"
 
-  static:
-    name: Static checks
+  lint:
+    name: Lint & format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -152,15 +147,15 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
-      - name: Run static checks (install, typecheck, lint, format, knip)
-        run: bun run check:static
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run lint and format checks
+        run: bun scripts/run-quietly.ts lint fmt:check
 
-  test:
-    name: Unit & integration tests
-    needs: [changes]
-    if: needs.changes.outputs.tests == 'true'
+  typecheck:
+    name: Typecheck & knip
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -176,14 +171,70 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
-      - name: Run test suite
-        run: bun run test
+      - name: Run typecheck and knip
+        run: bun scripts/run-quietly.ts typecheck knip
+
+  test-desktop:
+    name: Tests (apps, tooling, scripts & budgets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run desktop, community, tooling & scripts tests
+        run: >-
+          bun scripts/test.ts
+          '--path-ignore-patterns=**/*.live.test.ts'
+          '--path-ignore-patterns=**/*.budget.test.ts'
+          '--path-ignore-patterns=**/agent-scenarios/**'
+          apps/community apps/desktop/electron apps/desktop/scripts apps/desktop/shared apps/desktop/src tooling scripts
       - name: Run subprocess resource-budget probes
         run: bun run test:budgets
 
+  test-packages:
+    name: Tests (packages ${{ matrix.partition }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run packages test partition ${{ matrix.partition }}/8
+        run: >-
+          bun scripts/test.ts
+          --partition=${{ matrix.partition }}/8
+          '--path-ignore-patterns=**/*.live.test.ts'
+          '--path-ignore-patterns=**/*.budget.test.ts'
+          '--path-ignore-patterns=**/agent-scenarios/**'
+          packages
+
   mutate-changed:
     name: Diff-scoped mutation gate
-    needs: [changes, static]
+    needs: [changes]
     if: github.event_name == 'pull_request' && needs.changes.outputs.mutate == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -208,7 +259,7 @@ jobs:
 
   dst-tier1:
     name: Seeded DST (Tier 1)
-    needs: [changes, static]
+    needs: [changes]
     if: needs.changes.outputs.dst == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -228,11 +279,15 @@ jobs:
         run: bun run test:dst
 
   postgres-live:
-    name: Postgres live suite
-    needs: [changes, static]
+    name: Postgres live suite (PG ${{ matrix.pg }})
+    needs: [changes]
     if: needs.changes.outputs.postgres == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ['14', '19']
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -243,17 +298,23 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
-      - name: Run Postgres live tests (Docker)
+      - name: Install dependencies & pull postgres:${{ matrix.pg }}
+        run: |
+          docker pull -q "postgres:${{ matrix.pg }}" &
+          pull_pid=$!
+          bun install --frozen-lockfile --ignore-scripts
+          wait "$pull_pid"
+      - name: Run Postgres ${{ matrix.pg }} live tests (Docker)
+        env:
+          ETLO_POSTGRES_VERSIONS: ${{ matrix.pg }}
         run: bun run test:postgres
 
   electron-conformance:
     name: Electron build & conformance
-    needs: [changes, static]
+    needs: [changes]
     if: needs.changes.outputs.electron == 'true'
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -263,7 +324,7 @@ jobs:
         with:
           path: |
             ~/.bun/install/cache
-            ~/Library/Caches/electron
+            ~/.cache/electron
           key: ${{ runner.os }}-bun-electron-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-electron-${{ env.BUN_VERSION }}-
       - name: Install dependencies (with Electron binary)
@@ -271,14 +332,16 @@ jobs:
       - name: Build Electron main and preload bundles
         run: bun apps/desktop/scripts/build-electron.ts
       - name: Run Electron conformance tests
-        run: bun run test:electron
+        run: |
+          command -v xvfb-run >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb)
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" bun run test:electron
 
   docker-build:
     name: Docker build
-    needs: [changes, static]
+    needs: [changes]
     if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -288,7 +351,7 @@ jobs:
           file: deploy/Dockerfile
           push: false
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
 
   # Branch protection requires this single job (`Check`) so path-filtered jobs
   # can skip cleanly without hanging auto-merge, while any failure or cancel fails.
@@ -296,7 +359,18 @@ jobs:
     name: Check
     if: ${{ always() }}
     needs:
-      [changes, static, test, mutate-changed, dst-tier1, postgres-live, electron-conformance, docker-build]
+      [
+        changes,
+        lint,
+        typecheck,
+        test-desktop,
+        test-packages,
+        mutate-changed,
+        dst-tier1,
+        postgres-live,
+        electron-conformance,
+        docker-build,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -308,7 +382,6 @@ jobs:
           echo "$RESULTS" | jq -e '
             .changes.outputs as $gates
             | {
-                test: "tests",
                 "mutate-changed": "mutate",
                 "dst-tier1": "dst",
                 "postgres-live": "postgres",
