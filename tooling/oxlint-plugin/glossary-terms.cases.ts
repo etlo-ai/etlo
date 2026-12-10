@@ -16,7 +16,7 @@ const heldAt = (count: number) => glossary((file) => ({ heldAt: { [file]: count 
 const twoNames = 'const board = 1\nconst report = 2'
 
 export const cases: LintCase[] = [
-  { ...glossary(), code: 'const board = 1', says: 'GLOSSARY.md’s entry **Dashboard**', hits: 1 },
+  { ...glossary(), code: 'const board = 1', says: 'glossary entry **Dashboard**', hits: 1 },
   { ...glossary(), code: 'const fullRefreshReason = 1', hits: 1 },
   { ...glossary(), code: 'const FULL_REFRESH = 1', hits: 1 },
   { ...glossary(), code: 'const dashboard = 1\nconst boardroom = 2\nconst refresh = 3', hits: 0 },

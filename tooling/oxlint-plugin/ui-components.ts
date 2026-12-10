@@ -37,7 +37,7 @@ const HAND_BUILT: { pattern: RegExp; message: string }[] = [
 
 const CURSOR_POINTER = /(?:^|[\s:'"`])cursor-pointer(?:$|[\s:'"`])/
 const CURSOR_POINTER_MESSAGE =
-  'Desktop chrome omits `cursor-pointer` (apps/desktop/DESIGN.md); reserve pointer cursors for interactive dashboard data marks.'
+  'Desktop chrome omits `cursor-pointer`; reserve pointer cursors for interactive dashboard data marks.'
 
 const STYLE_GUARDRAILS: { trigger: string; pattern: RegExp; message: string }[] = [
   {
@@ -189,7 +189,7 @@ function componentPropMessage(node: JsxOpeningLike, tagName: string): string | u
     return 'Use `<Button size="xs" | "sm" | "default" | "lg">` instead of overriding button height in `className`.'
   }
   if (CHROME_HEADING_TAGS.has(tagName) && attrs.some((a) => attrMatchesPattern(a, FONT_SEMIBOLD))) {
-    return 'Use `font-medium` on desktop headings and titles (apps/desktop/DESIGN.md); reserve `font-semibold` for KPI figures.'
+    return 'Use `font-medium` on desktop headings and titles; reserve `font-semibold` for KPI figures.'
   }
   return undefined
 }

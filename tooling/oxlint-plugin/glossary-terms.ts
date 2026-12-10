@@ -256,7 +256,7 @@ export const glossaryTerms: Rule = {
           context.report({
             node: program,
             message:
-              `This file has ${found.length} names that use a word GLOSSARY.md says to avoid, and ` +
+              `This file has ${found.length} names that use an avoided glossary term, and ` +
               `\`etlo/glossary-terms\` in .oxlintrc.json holds it at ${held}. An entry only shrinks: ${change}.`,
           })
           return
@@ -267,8 +267,8 @@ export const glossaryTerms: Rule = {
           context.report({
             node: name,
             message:
-              `\`${name.name}\` uses “${avoided.term}”, which GLOSSARY.md’s entry **${avoided.entry}** says to ` +
-              `avoid: use that entry's term, or name it for what it is.${bound}`,
+              `\`${name.name}\` uses “${avoided.term}”, which glossary entry **${avoided.entry}** says to ` +
+              `avoid (see tooling/oxlint-plugin/glossary-data.ts): use that entry's term, or name it for what it is.${bound}`,
           })
         }
       },

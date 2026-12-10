@@ -8,7 +8,7 @@ interface NoCommentsOptions {
 }
 
 export const NO_COMMENTS_MESSAGE =
-  'Say it with the name, the type or a test (CODING_STANDARDS.md, Comments). ' +
+  'Say it with the name, the type or a test. ' +
   'What an outside dependency forces is written `// <Name>: …`.'
 
 interface Stamped<T> {

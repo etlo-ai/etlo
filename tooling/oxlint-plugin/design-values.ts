@@ -16,13 +16,13 @@ const CHECKS: { trigger: RegExp; pattern: RegExp; message: string }[] = [
     trigger: /-(?:2\.5|3\.5|5|7|9|10|11|14)\b/,
     pattern: new RegExp(`${START}${SPACING}-(?:2\\.5|3\\.5|5|7|9|10|11|14)${END}`),
     message:
-      'Spacing comes from the ladder 2, 4, 6, 8, 12, 16, 24, 32, 48px (`0.5`, `1`, `1.5`, `2`, `3`, `4`, `6`, `8`, `12`): 6 icon to label, 8 between siblings, 12 between groups, 16 inside a frame, 24 gutters and sections. Snap an off-ladder step up, never down (apps/desktop/DESIGN.md).',
+      'Spacing comes from the ladder 2, 4, 6, 8, 12, 16, 24, 32, 48px (`0.5`, `1`, `1.5`, `2`, `3`, `4`, `6`, `8`, `12`): 6 icon to label, 8 between siblings, 12 between groups, 16 inside a frame, 24 gutters and sections. Snap an off-ladder step up, never down.',
   },
   {
     trigger: /-\[/,
     pattern: new RegExp(`${START}${SPACING}-\\[\\d*\\.?\\d+(?:px|rem)\\]`),
     message:
-      'Use a step of the spacing ladder (`0.5`, `1`, `1.5`, `2`, `3`, `4`, `6`, `8`, `12`) instead of an arbitrary padding, margin or gap (apps/desktop/DESIGN.md).',
+      'Use a step of the spacing ladder (`0.5`, `1`, `1.5`, `2`, `3`, `4`, `6`, `8`, `12`) instead of an arbitrary padding, margin or gap.',
   },
   {
     trigger: /\/\d/,

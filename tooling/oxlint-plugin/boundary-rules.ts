@@ -202,8 +202,7 @@ const noUiSdkOutsidePrimitives = boundaryRule({
   allowTypeOnly: false,
   matches: isUiPrimitiveModule,
   message: (source) =>
-    `Compose primitives from \`~/components/ui/*\` instead of importing \`${source}\` directly; ` +
-    'extend `components/ui/` and log the change in `components/ui/README.md` if needed.',
+    `Compose primitives from \`~/components/ui/*\` instead of importing \`${source}\` directly; extend \`components/ui/\` if needed.`,
 })
 
 const noRendererImportsInElectron = boundaryRule({

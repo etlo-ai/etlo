@@ -33,7 +33,7 @@
         }
       }
     ],
-    // Code carries no prose (CODING_STANDARDS.md, Comments). `external` names what may be cited as `// <Name>: …`.
+    // Code carries no prose. `external` names what may be cited as `// <Name>: …`.
     "etlo/no-comments": [
       "error",
       {
@@ -109,7 +109,7 @@
         ]
       }
     ],
-    // A name doesn't use a word GLOSSARY.md says to avoid (its `_Avoid_:` lines, without their parentheses).
+    // A name doesn't use an avoided glossary term (`tooling/oxlint-plugin/glossary-data.ts`).
     // `unchecked` lists the avoided words the rule leaves out, each with the other sense the code uses it in, which a
     // name can't show. `heldAt` holds each file that had such names when the rule came at its count, which only
     // shrinks: the rule asks for the entry to be lowered or removed once the file has fewer.
@@ -270,8 +270,8 @@
       }
     ],
     // A function's cyclomatic complexity stays at 10 or under, counted as oxlint's `complexity` counts it with
-    // `variant: "modified"`: a whole `switch` counts once, so a reducer's case per event is free (CODING_STANDARDS.md,
-    // Size). Off in tests, below. `heldAt` holds each file that had functions over it when the rule came at their
+    // `variant: "modified"`: a whole `switch` counts once, so a reducer's case per event is free. Off in tests, below.
+    // `heldAt` holds each file that had functions over it when the rule came at their
     // number, which only shrinks: the rule asks for the entry to be lowered or removed once the file has fewer.
     "etlo/max-complexity": [
       "error",
@@ -425,8 +425,8 @@
     "react/react-in-jsx-scope": "off",
     // The app builds with the React Compiler; `react/refs` (on by default) flags ref reads/writes during render,
     // which make the compiler skip the whole component.
-    // An effect only bridges to the outside world: it sets no state and decides nothing (CODING_STANDARDS.md,
-    // Front-end state). This rule catches a set made directly in an effect's body; etlo/no-setter-in-effect,
+    // An effect only bridges to the outside world: it sets no state and decides nothing. This rule catches a set made
+    // directly in an effect's body; etlo/no-setter-in-effect,
     // above, also catches one in a callback the effect registers or in a function of the file it names.
     "react/set-state-in-effect": "error",
     // Duplicates of react-hooks/exhaustive-deps, which stays on.
@@ -635,7 +635,7 @@
       "rules": { "etlo/glossary-terms": "off" }
     },
     {
-      // A component holds no state or effects (docs/frontend-state.md; ADR 0024): no `useState`, `useReducer`,
+      // A component holds no state or effects: no `useState`, `useReducer`,
       // `useEffect` or `useLayoutEffect` anywhere in the app outside the exemptions below. `heldAt` holds the
       // remaining legacy `useLayoutEffect` call sites so no new ones slip in. Only `~/lib/keymap` owns page-level
       // keyboard listeners.
@@ -657,7 +657,7 @@
         ],
         "etlo/keymap-owner": "error",
         "etlo/type-scale": "error",
-        // Values and elements apps/desktop/DESIGN.md fixes: the spacing ladder, no opacity on a neutral role (the
+        // Design-system values and elements (`apps/desktop/src/features/specimen/design-decisions.ts`): the spacing ladder, no opacity on a neutral role (the
         // primitives in `components/ui` own those fills), sentence case, the chrome type sizes and weights, durations,
         // no native `title=` tooltip, and no raw `<button>` or heading in a feature. `heldAt` holds each file that had
         // findings when the rule came at their count, which only shrinks: region buttons in widgets and the lineage
@@ -710,7 +710,7 @@
       "rules": { "etlo/no-raw-fetch-in-ui": "off" }
     },
     {
-      // Stores and reducers are plain TypeScript modules with no React imports (docs/frontend-state.md).
+      // Stores and reducers are plain TypeScript modules with no React imports.
       "files": ["apps/desktop/src/**/*-store.ts", "apps/desktop/src/**/*-reducer.ts"],
       "rules": {
         "etlo/no-react-in-stores": "error"
