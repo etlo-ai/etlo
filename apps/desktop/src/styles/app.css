@@ -672,7 +672,7 @@
 }
 
 /*
- * A theme's backdrop (GLOSSARY.md, Backdrop): a layer behind the window, drawn by use-appearance.ts, with the page,
+ * A theme's backdrop: a layer behind the window, drawn by use-appearance.ts, with the page,
  * the sidebar and cards as glass over it, each in its --glass-<role> color: its role color at the theme's tint. The
  * picture is blurred once, on the layer, rather than behind each surface, so scrolling a long dashboard redraws
  * nothing behind it; the layer reaches past the window by twice the blur, so its edges never show. <html> loses

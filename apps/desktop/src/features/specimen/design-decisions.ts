@@ -61,7 +61,7 @@ export const DECISIONS: readonly Decision[] = [
 
 export const TIE_BREAKER = {
   name: 'When two of them pull apart, keep the air and the depth',
-  rule: 'streamlining changes which values exist, never how roomy a page is. Do not shrink a height, a padding or a gap, do not merge tiles into one frame, and snap off-ladder spacing up. Where this file is silent, copy the nearest existing view and record the gap in `components/ui/README.md` rather than inventing a value.',
+  rule: 'streamlining changes which values exist, never how roomy a page is. Do not shrink a height, a padding or a gap, do not merge tiles into one frame, and snap off-ladder spacing up. Where this file is silent, copy the nearest existing view rather than inventing a value.',
 } as const
 
 export interface LadderStep {

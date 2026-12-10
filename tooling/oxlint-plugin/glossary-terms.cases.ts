@@ -16,7 +16,7 @@ const heldAt = (count: number) => glossary((file) => ({ heldAt: { [file]: count 
 const twoNames = 'const board = 1\nconst report = 2'
 
 export const cases: LintCase[] = [
-  { ...glossary(), code: 'const board = 1', says: 'GLOSSARY.md’s entry **Dashboard**', hits: 1 },
+  { ...glossary(), code: 'const board = 1', says: 'glossary entry **Dashboard**', hits: 1 },
   { ...glossary(), code: 'const fullRefreshReason = 1', hits: 1 },
   { ...glossary(), code: 'const FULL_REFRESH = 1', hits: 1 },
   { ...glossary(), code: 'const dashboard = 1\nconst boardroom = 2\nconst refresh = 3', hits: 0 },
@@ -32,7 +32,14 @@ export const cases: LintCase[] = [
   { ...glossary(() => ({ unchecked: { report: 'the verb' } })), code: 'const report = 1', hits: 0 },
   { ...glossary(), code: 'const tile = 1\nconst pane = 2', says: 'entry **Widget**', hits: 2 },
   { ...glossary(), code: 'const rarelyUsed = 1\nconst stats = 2\nconst unrelated = 3', hits: 0 },
-  { rule: 'glossary-terms', code: 'const board = 1', says: 'finds no glossary at', hits: 1 },
+  {
+    rule: 'glossary-terms',
+    options: () => ({ glossary: 'missing-glossary.md' }),
+    code: 'const board = 1',
+    says: 'finds no glossary at',
+    hits: 1,
+  },
+  { rule: 'glossary-terms', code: 'const dashboardReport = 1', says: 'entry **Dashboard**', hits: 1 },
   { ...heldAt(2), code: twoNames, hits: 0 },
   { ...heldAt(1), code: twoNames, says: 'held at 1', hits: 2 },
   { ...heldAt(3), code: twoNames, says: 'lower its entry to 2', hits: 1 },

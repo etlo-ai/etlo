@@ -1,9 +1,8 @@
 # Scenes from other projects
 
-The SVG scenes some built-in themes draw as their backdrop (`scene` in GLOSSARY.md's Backdrop). Each file builds
-one SVG string and is kept close to its source, comments included, so a newer upstream version can be compared and
-taken. The comment rule (ADR 0020) and `curly` are off for this folder in `.oxlintrc.json`: an exception of this
-folder's own, which ADR 0020 and ADR 0028 record.
+The SVG scenes some built-in themes draw as their backdrop. Each file builds one SVG string and is kept close to its
+source, comments included, so a newer upstream version can be compared and taken. `etlo/no-comments` and `curly` are
+off for this folder in `.oxlintrc.json` (see ADR 0028).
 
 | File | Source | License | Changed for Etlo |
 |---|---|---|---|

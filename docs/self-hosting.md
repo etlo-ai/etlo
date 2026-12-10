@@ -1,128 +1,77 @@
-# Self-hosting
+# Self-hosting & Deployment Modes
 
-The served mode of [deployment-modes.md](deployment-modes.md) packaged for a server: one engine process in Docker
-with accounts, several workspaces, a reverse proxy for TLS. The files are in [`deploy/`](../deploy): a
-`Dockerfile`, a `compose.yaml` with Caddy, the `Caddyfile`, and `entrypoint.sh`, which turns the container's
-environment into engine flags.
+Etlo runs from one codebase in three modes: **local** (desktop sidecar), **LAN** (shared over a local network or Tailscale), and **self-hosted** (Docker behind a reverse proxy). Self-hosting files live in [`deploy/`](../deploy/).
 
-## What the image contains and how it runs
+```mermaid
+---
+config:
+  look: classic
+---
+flowchart LR
+  subgraph Local["Local (Desktop)"]
+    LUI("Desktop app") -->|"Launch token"| LE("Sidecar engine")
+    LMCP("AI client") -->|"MCP token"| LE
+  end
 
-The build stage installs the workspace from the lockfile on the `oven/bun` image (without lifecycle scripts, so
-Electron is not downloaded), builds the renderer with Vite, compiles the engine with
-`packages/engine/scripts/build.ts` for the build platform and copies the Linux DuckDB binding next to it, and
-installs DuckDB's `httpfs` extension once, which the encrypted warehouse needs. The runtime stage is
-`debian:trixie-slim` with `ca-certificates` and `curl`, a non-root user, the engine in `/app/engine`, the UI in
-`/app/ui`, and the two volumes `/data` and `/workspaces`.
-
-The container's entrypoint runs
-
+  subgraph Served["LAN / Self-hosted (--auth)"]
+    SUI("Web or Desktop") -->|"HTTPS"| Proxy("Caddy / Proxy")
+    SMCP("AI client") -->|"MCP token"| Proxy
+    Proxy --> SE("Served engine")
+    SE --> WS("Workspaces")
+  end
 ```
-etlo-engine --auth --host 0.0.0.0 --port 4317 --secrets-key-file /data/secrets.key --ui /app/ui \
-  --file-access uploads --workspace team=/workspaces/team [--workspace <id>=<path>]... [--origin <url>]... \
-  [--trusted-proxy <ip-or-cidr>]... [--auth-insecure-cookies]
-```
 
-with `--workspace`, `--origin`, `--trusted-proxy` and `--auth-insecure-cookies` coming from `WORKSPACES`,
-`ORIGINS`, `TRUSTED_PROXIES` and `INSECURE_COOKIES`. Anything appended to the container's command line is passed
-through to the engine. `--file-access uploads` means a connector's path setting can only name a file under the
-workspace's `uploads/` folder; upload is the way in, the engine's disk is not the user's (it is also what `--auth`
-defaults to, the flag only states it). `--trusted-proxy` names the proxy whose `X-Forwarded-For` the engine
-believes, so sign-in rate limits count per client instead of per proxy; the compose file gives its network the
-fixed subnet `172.28.0.0/24` and trusts that.
+## Modes & roles
 
-## First start
+| Mode | Auth | Workspaces | File access | Networking |
+|---|---|---|---|---|
+| **Local** | Per-launch bearer token | One | Process disk | `127.0.0.1` only |
+| **LAN / Tailscale** | Better Auth accounts (`--auth`) | One or many | Workspace `uploads/` | LAN / tailnet (`_etlo._tcp` or Tailscale) |
+| **Self-hosted** | Better Auth accounts (`--auth`) | One or many | Workspace `uploads/` | Reverse proxy for TLS (engine never terminates TLS) |
 
-1. `cp deploy/.env.example deploy/.env` and set `DOMAIN`. For automatic HTTPS the name must resolve to the host
-   and ports 80 and 443 must be reachable from the internet while Caddy obtains the certificate.
-2. `docker compose -f deploy/compose.yaml up -d` (or `bun run docker:up`). The engine creates `secrets.key` in
-   the data volume and logs a warning that says to back it up: the encrypted secrets file and the warehouses can't
-   be read without it.
-3. `docker compose -f deploy/compose.yaml logs engine` shows a one-time setup token: the one secret the engine
-   ever logs, by design, since a headless host has no other way to hand its operator the first credential. Open
-   `https://$DOMAIN`, sign up with that token: the account becomes the owner. Sign-up closes once an owner exists.
-4. Set the agent's model provider key in Settings; it is stored in the encrypted secrets file.
-5. Invite people from Settings → Members: an invitation is for one address, and the link it produces is what the
-   invitee signs up with. Roles are viewer (reads dashboards and tables), member (edits dashboards and models,
-   chats with the agent), admin (sources, connectors, secrets, schedules, members and invitations) and owner
-   (owner role changes, removing owners).
+| Role | Can do |
+|---|---|
+| `viewer` | Read dashboards, tables, metrics, and read-only MCP |
+| `member` | Edit dashboards, models, and metrics; chat with the in-app agent |
+| `admin` | Manage sources, connectors, secrets, schedules, members, and invitations |
+| `owner` | Manage owner roles and remove owners |
 
-## Several workspaces
+## Quick start (Docker Compose)
 
-`WORKSPACES=team=/workspaces/team,sales=/workspaces/sales` serves `/w/team/` and `/w/sales/` from one process,
-with `/` meaning the first. An id is lowercase letters, digits and underscores, and not a DuckDB schema name such
-as `main`, `temp`, `memory` or `system`. Each workspace gets its own git history,
-uploads and warehouse; secrets are scoped per workspace inside the one encrypted file. `ETLO_MEMORY_LIMIT` is
-divided among them.
+1. Copy the env template and set your domain:
+   ```sh
+   cp deploy/.env.example deploy/.env
+   # Set DOMAIN (must resolve to this host with ports 80/443 open for automatic Caddy HTTPS)
+   ```
+2. Start the stack (`docker compose -f deploy/compose.yaml up -d` or `bun run docker:up`). The engine generates `/data/secrets.key` — **back it up**, because secrets and encrypted warehouses cannot be opened without it.
+3. Read the one-time setup token from `docker compose -f deploy/compose.yaml logs engine` (the one secret Etlo intentionally logs; [ADR 0017](adr/0017-the-setup-token-is-the-one-secret-the-engine-logs.md)).
+4. Open `https://$DOMAIN` and claim the **owner** account with that token (sign-up closes immediately once an owner exists).
+5. Add your AI provider key in **Settings → Agent** and invite teammates from **Settings → Members**.
 
-## Hostnames and cookies
+## Key environment variables
 
-Browsers reach the engine through Caddy at `https://$DOMAIN`, which the compose file puts in `ORIGINS`. Any other
-name people type, a tailnet MagicDNS name or a LAN address, goes in `ORIGINS` as well, or Better Auth refuses the
-sign-in as cross-origin. Session cookies are `Secure` and `SameSite=Lax`. The desktop app's window onto a remote
-engine is a browser window with the same cookies, so a host reached over plain HTTP needs `INSECURE_COOKIES=1`
-for it too; `GET /api/version` reports `secureCookies`, and the UI says so when it is on a plain-http page.
+| Variable | Purpose |
+|---|---|
+| `WORKSPACES` | Comma-separated `<id>=<path>` list (e.g. `team=/workspaces/team,sales=/workspaces/sales`), served at `/w/<id>/` with `/` pointing to the first |
+| `ORIGINS` | Allowed browser origins (must include every hostname/URL users open, including Tailscale/LAN names) |
+| `TRUSTED_PROXIES` | Proxy IP/CIDR whose `X-Forwarded-For` is trusted for per-client sign-in rate limits (`172.28.0.0/24` in Compose) |
+| `INSECURE_COOKIES` | Set `1` only for plain HTTP on a trusted LAN/tailnet (prefer HTTPS to prevent cross-port cookie overwrites) |
+| `ETLO_MEMORY_LIMIT` | Memory budget divided across workspaces |
+| `ETLO_LOG_LEVEL` | Engine log verbosity (e.g. `debug`) |
 
-## Tailscale
+## Tailscale & other reverse proxies
 
-A tailnet is the easy way to reach the engine from everywhere without exposing it. Three shapes:
+- **Tailscale HTTPS (recommended):** Either run `tailscale serve --bg 4317` (publishing the engine only on `127.0.0.1:4317` and removing Caddy, with `ORIGINS=https://<host>.ts.net`), or generate certs with `tailscale cert` and mount them into Caddy.
+- **Plain HTTP on tailnet:** Set `DOMAIN=http://<host>.ts.net`, `ORIGINS=http://<host>.ts.net`, and `INSECURE_COOKIES=1`.
+- **Custom reverse proxies (nginx, Traefik):** Disable response buffering and raise read timeouts on the three streaming paths (`GET .../api/events`, `POST .../api/chat`, `POST .../api/connectors/:id/test`). For nginx: `proxy_buffering off; proxy_read_timeout 1h; proxy_http_version 1.1;`. Always set `TRUSTED_PROXIES` so failed sign-ins rate-limit per client instead of locking out everyone.
 
-- **Compose as is, plain HTTP on the tailnet.** On the tailnet host set `DOMAIN=http://mini.tail1234.ts.net`,
-  `ORIGINS=http://mini.tail1234.ts.net` and `INSECURE_COOKIES=1`. Caddy listens on port 80 only, WireGuard
-  encrypts the traffic between devices, and the host's own Sharing row in the desktop app says "unencrypted".
-  Only members of the tailnet can reach the host.
-- **HTTPS from `tailscale cert`.** Run `tailscale cert mini.tail1234.ts.net` on the host, mount the two files
-  into the Caddy container, and change the site block to the tailnet name with
-  `tls /certs/mini.tail1234.ts.net.crt /certs/mini.tail1234.ts.net.key`. No `INSECURE_COOKIES`.
-- **`tailscale serve` instead of Caddy.** Publish the engine on the host's loopback
-  (`ports: ["127.0.0.1:4317:4317"]` on the engine service, remove the `caddy` service) and run
-  `tailscale serve --bg 4317`. Tailscale terminates TLS with its own certificate; `ORIGINS` is
-  `https://mini.tail1234.ts.net`.
+## Backups, upgrades & health
 
-Everyone connecting this way runs the Tailscale client. Funnel can bridge people who don't, within its port and
-bandwidth limits; they sign in with their account like anyone else.
-
-## Another reverse proxy
-
-The engine listens on plain HTTP and expects the proxy to pass requests through unchanged. Three routes stream and
-can be silent for a minute or more: `GET /api/events`, `POST /api/chat` and `POST /api/connectors/<id>/test`, each
-also under `/w/<id>/`. Turn response buffering off and raise or remove the read timeout on those paths. For nginx
-that is `proxy_buffering off; proxy_read_timeout 1h; proxy_http_version 1.1;` on a `location ~
-^(/w/[^/]+)?/api/(events|chat|connectors/[^/]+/test)$` block. Caddy needs only `flush_interval -1`, which the
-shipped `Caddyfile` sets. Pass the proxy's address or range as `--trusted-proxy` (`TRUSTED_PROXIES` in the
-container) so the engine reads the client's address from its `X-Forwarded-For`; without it every request looks
-like the proxy and one person's failed sign-ins lock everyone out for ten seconds.
-
-## Backups
-
-Two things need backing up; the warehouse does not, it resyncs.
-
-- **`/data`**, as a whole: `secrets.key`, `secrets.json` and `auth.sqlite`. It is small. Keep the copy of
-  `secrets.key` somewhere the compromise of the backup medium does not also hand over `secrets.json`, or encrypt the
-  backup.
-- **Each workspace**, as a git bundle, which is one file with the full history:
-
+- **Back up `/data`** (`secrets.key`, `secrets.json`, `auth.sqlite` — stop the engine before copying SQLite files directly, and store `secrets.key` separately or encrypted).
+- **Back up each workspace** as a git bundle (warehouses rebuild by resyncing; copy unversioned `uploads/` separately):
   ```sh
   docker compose -f deploy/compose.yaml exec engine \
     sh -c 'cd /workspaces/team && git bundle create - --all' > team-$(date +%F).bundle
   ```
-
-  Restore with `git clone team.bundle /workspaces/team` into a fresh volume; the engine rebuilds the warehouse by
-  syncing. `uploads/` is not versioned, so a bundle does not carry uploaded CSVs: copy that folder alongside, or
-  keep the originals.
-
-Stop the engine (`docker compose stop engine`) before copying `auth.sqlite` or a warehouse file directly; both are
-databases with write-ahead logs.
-
-## Upgrading
-
-Change the tag in `ETLO_IMAGE` (or pull the repo and `docker compose build`), then `docker compose up -d`.
-The engine applies the auth database's migrations on open. Workspaces have no migrations yet: until there are users,
-a release may change their layout without carrying old ones forward. The UI the engine serves always matches it, so
-there is nothing to keep in step on the clients. The desktop app only updates itself and its local sidecar; a
-remote connection uses the UI the server sends. Downgrades are not supported; take the backups above first.
-
-## Health and logs
-
-`GET /api/version` is the container's health check. `docker compose logs -f engine` is the engine log; set
-`ETLO_LOG_LEVEL=debug` for more. No secret appears in it except the one-time setup token on the first start,
-which is worthless once the owner exists.
+- **Upgrades:** Bump `ETLO_IMAGE` (or `docker compose build`) and run `docker compose up -d`. Auth migrations run on open; downgrades are unsupported — back up first.
+- **Health:** `GET /api/version` (container health check) and `docker compose -f deploy/compose.yaml logs -f engine`.

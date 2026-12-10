@@ -8,7 +8,7 @@ interface NoCommentsOptions {
 }
 
 export const NO_COMMENTS_MESSAGE =
-  'Say it with the name, the type or a test (CODING_STANDARDS.md, Comments). ' +
+  'Say it with the name, the type or a test. ' +
   'What an outside dependency forces is written `// <Name>: …`.'
 
 interface Stamped<T> {
@@ -28,10 +28,10 @@ function readWhenChanged<T>(path: string, load: (exists: boolean) => T): Stamped
   return read
 }
 
-function adrNumbers(root: string): Set<string> {
+function adrNumbers(root: string): Set<string> | null {
   const dir = resolve(root, 'docs/adr')
   return readWhenChanged(dir, (exists) => {
-    if (!exists) return new Set<string>()
+    if (!exists) return null
     const names = readdirSync(dir)
     return new Set(names.filter((name) => /^\d{4}-.*\.md$/.test(name)).map((name) => name.slice(0, 4)))
   }).value
@@ -104,7 +104,7 @@ type Verdict = { kind: 'kept' } | { kind: 'disallowed' } | { kind: 'missing-adr'
 
 interface Classifier {
   external: readonly string[]
-  adrs: Set<string>
+  adrs: Set<string> | null
 }
 
 function isStandardKeptComment(unit: CommentUnit, classifier: Classifier) {
@@ -119,6 +119,7 @@ function verdictOf(unit: CommentUnit, classifier: Classifier): Verdict {
   if (isStandardKeptComment(unit, classifier)) return { kind: 'kept' }
   const adr = ADR_POINTER.exec(unit.text)?.[1]
   if (adr === undefined) return { kind: 'disallowed' }
+  if (classifier.adrs === null) return { kind: 'kept' }
   return classifier.adrs.has(adr) ? { kind: 'kept' } : { kind: 'missing-adr', adr }
 }
 

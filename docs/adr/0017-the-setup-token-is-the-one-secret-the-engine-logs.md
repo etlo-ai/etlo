@@ -1,12 +1,6 @@
-# The setup token is the one secret the engine logs
+# ADR 0017: The setup token is the one secret the engine logs
 
-Secret values never reach logs, with one deliberate exception: an engine started with `--auth` and no owner account yet
-writes its one-time setup token to the log at `info`. We allow this because a headless self-hosted engine has no other
-channel to its operator before an owner exists; the token is freshly minted on each start while no owner exists and is
-invalidated immediately once setup completes.
+When started with `--auth` and no owner exists yet, the engine intentionally logs its one-time setup token at `info` because a headless self-hosted engine has no other operator channel.
 
-## Consequences
-
-- Any other secret in logs is a bug; this single startup log line is intentional and must not be redacted.
-- A served engine's logs are as sensitive as the owner account until initial setup finishes, after which the logged
-  token is worthless.
+- **Do not redact this startup log line** — it is the sole deliberate exception to "no secrets in logs."
+- Freshly minted on each start until an owner is created and invalidated immediately on setup; logs are as sensitive as the owner account until setup finishes.

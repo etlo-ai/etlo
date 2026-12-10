@@ -49,7 +49,8 @@ export const cases: LintCase[] = [
     rule: 'ui-components',
     ext: 'tsx',
     code: 'const a = <RefreshCwIcon className="animate-spin" />',
-    hits: 0,
+    says: 'Spinner',
+    hits: 1,
   },
   {
     rule: 'ui-components',
@@ -153,5 +154,18 @@ export const cases: LintCase[] = [
     ext: 'tsx',
     code: 'const a = <span className="text-3xl font-semibold tabular-nums">$42,000</span>',
     hits: 0,
+  },
+  {
+    rule: 'ui-components',
+    code: "const a = 'rounded-lg bg-popover shadow-md ring-1 ring-popover-outline'",
+    says: 'POPUP_SURFACE',
+    hits: 1,
+  },
+  {
+    rule: 'ui-components',
+    ext: 'tsx',
+    code: 'const a = <SectionTitle className="font-semibold">Tables</SectionTitle>',
+    says: 'font-medium',
+    hits: 1,
   },
 ]

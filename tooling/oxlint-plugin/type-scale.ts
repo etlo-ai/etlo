@@ -5,7 +5,7 @@ const CHECKS: { pattern: RegExp; message: string }[] = [
   {
     pattern: /(?:^|[\s:'"`])text-\[\d*\.?\d+(?:px|rem)\]/,
     message:
-      'Use a type-scale token instead of a fixed text size: `text-3xs` (10px), `text-2xs` (11px), `text-xs` (12px), `text-ui` (13px), `text-sm` (14px headings) or `text-read` (15px). Sizes relative to the parent (`text-[0.9em]`) are fine.',
+      'Use a type-scale token instead of a fixed text size: `text-2xs` (11px), `text-xs` (12px), `text-ui` (13px), `text-sm` (14px headings) or `text-read` (15px). Sizes relative to the parent (`text-[0.9em]`) are fine.',
   },
   {
     pattern: /(?:^|[\s:'"`])leading-\[\d+px\]/,
