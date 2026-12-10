@@ -64,7 +64,7 @@ describe('JSONata subprocess resource-budget probes', () => {
     }
   })
 
-  test.failing('$pad multi-char blowup stays within RSS and wall-clock budgets', () => {
+  test('$pad multi-char blowup stays within RSS and wall-clock budgets', () => {
     const res = runBudgetProbe({
       expr: "{{ $pad('', 100000, $pad('', 10000, 'x')) }}",
       mode: 'value',
