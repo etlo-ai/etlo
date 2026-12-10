@@ -56,6 +56,24 @@ test('loggerFor hands the sink the level and the message, unformatted', () => {
   expect(seen).toEqual([['error', '[crm] failed']])
 })
 
+test('pretty mode formats local time, level badges, scopes and URLs with ANSI styles', () => {
+  const lines: string[] = []
+  const log = createLogger({ level: 'debug', now: fixed, pretty: true, write: (line) => lines.push(line) })
+  log.info('engine listening on http://127.0.0.1:4317')
+  log.scoped('github').scoped('issues').warn('HTTP 429, retrying in 2 s')
+  log.scoped('postgres').error('sync failed')
+
+  expect(lines[0]).toContain('\x1b[1;32mINFO \x1b[0m')
+  expect(lines[0]).toContain('\x1b[36m[engine]\x1b[0m')
+  expect(lines[0]).toContain('\x1b[36mhttp://127.0.0.1:4317\x1b[0m')
+  expect(lines[1]).toContain('\x1b[1;33mWARN \x1b[0m')
+  expect(lines[1]).toContain('\x1b[94m[github/issues]\x1b[0m')
+  expect(lines[1]).toContain('\x1b[33mHTTP 429, retrying in 2 s\x1b[0m')
+  expect(lines[2]).toContain('\x1b[1;31mERROR\x1b[0m')
+  expect(lines[2]).toContain('\x1b[94m[postgres]\x1b[0m')
+  expect(lines[2]).toContain('\x1b[31msync failed\x1b[0m')
+})
+
 test('ETLO_LOG_LEVEL parses the four levels, defaults to info and rejects anything else, so a typo never hides the debug lines asked for', () => {
   expect(parseLevel('debug')).toBe('debug')
   expect(parseLevel(' WARN ')).toBe('warn')
