@@ -1,6 +1,7 @@
 import type { Identifier, Node, ObjectExpression, Program } from 'estree'
 import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { GLOSSARY_AVOIDED_ENTRIES } from './glossary-data.ts'
 import { HELD_AT_SCHEMA, heldEntry } from './held.ts'
 import type { Rule } from './index.ts'
 
@@ -60,6 +61,19 @@ export function avoidedTerms(glossary: string): AvoidedTerm[] {
   }
   return terms
 }
+
+function avoidedTermsFromEntries(
+  entries: readonly (readonly [entry: string, term: string])[],
+): AvoidedTerm[] {
+  const terms: AvoidedTerm[] = []
+  for (const [entry, term] of entries) {
+    const words = nameWords(term)
+    if (words.length > 0) terms.push({ term, words, entry })
+  }
+  return terms
+}
+
+export const DEFAULT_AVOIDED_TERMS: AvoidedTerm[] = avoidedTermsFromEntries(GLOSSARY_AVOIDED_ENTRIES)
 
 const glossaries = new Map<string, { stamp: string; terms: AvoidedTerm[] }>()
 
@@ -186,8 +200,8 @@ export const glossaryTerms: Rule = {
   },
   create(context) {
     const [options = {}] = context.options as [GlossaryTermsOptions?]
-    const path = resolve(context.cwd, options.glossary ?? 'GLOSSARY.md')
-    const listed = glossaryAt(path)
+    const path = options.glossary ? resolve(context.cwd, options.glossary) : undefined
+    const listed = path ? glossaryAt(path) : DEFAULT_AVOIDED_TERMS
     if (!listed) {
       return {
         Program(program: Program) {

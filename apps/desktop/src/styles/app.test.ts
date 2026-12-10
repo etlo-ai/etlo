@@ -68,3 +68,8 @@ test('content-visibility isolation leaves room for card rings and reveals all bl
     /@media print\s*\{\s*\[data-content-visibility="auto"\]\s*\{\s*content-visibility:\s*visible !important;/,
   )
 })
+
+test('UI SDK layer.css is imported on line 1 of app.css', () => {
+  const firstLine = readFileSync(new URL('./app.css', import.meta.url), 'utf8').split('\n')[0]
+  expect(firstLine).toBe('@import "@ui-sdk/core/layer.css";')
+})

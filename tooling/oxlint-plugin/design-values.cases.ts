@@ -65,4 +65,48 @@ export const cases: LintCase[] = [
   { ...heldAt(1), code: "const a = 'px-5'\nconst b = 'font-bold'", says: 'held at 1', hits: 1 },
   { ...heldAt(2), code: "const a = 'px-5'", says: 'lower its entry to 1', hits: 1 },
   { ...heldAt(1), code: "const a = 'px-4'", says: 'remove its entry', hits: 1 },
+  { rule, code: "const a = 'text-destructive-foreground/80'", says: 'status ink', hits: 1 },
+  { rule, code: "const a = 'text-warning/70'", says: 'status ink', hits: 1 },
+  { rule, code: "const a = 'text-3xs'", says: 'text-ui', hits: 1 },
+  { rule, code: "const a = 'text-4xl'", says: 'text-ui', hits: 1 },
+  { rule, code: "const a = 'tracking-[0.04em]'", says: 'arbitrary tracking', hits: 1 },
+  {
+    rule,
+    code: "const a = 'data-closed:animate-out data-closed:fade-out-0'",
+    says: 'fill-mode-forwards',
+    hits: 1,
+  },
+  {
+    rule,
+    code: "const a = 'data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0'",
+    hits: 0,
+  },
+  {
+    ...feature,
+    code: 'export const A = () => <DialogTrigger asChild><Button>Open</Button></DialogTrigger>',
+    says: 'asChild',
+    hits: 1,
+  },
+  {
+    ...feature,
+    code: 'export const A = () => <Button size="icon"><PlusIcon /></Button>',
+    says: 'icon-only',
+    hits: 1,
+  },
+  {
+    ...feature,
+    code: 'export const A = () => <Button size="icon" tooltip="Add"><PlusIcon /></Button>',
+    hits: 0,
+  },
+  {
+    ...feature,
+    code: 'export const A = () => <Button size="icon-sm" aria-label="Add"><PlusIcon /></Button>',
+    hits: 0,
+  },
+  {
+    ...feature,
+    code: 'export const A = (n: number) => <span>{n.toLocaleString()}</span>',
+    says: '~/lib/format',
+    hits: 1,
+  },
 ]

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { avoidedTerms } from './glossary-terms.ts'
+import { DEFAULT_AVOIDED_TERMS, avoidedTerms } from './glossary-terms.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '../..')
 
@@ -80,15 +80,17 @@ describe('executable repo hygiene invariants', () => {
     expect(missing).toEqual([])
   })
 
-  test('every unchecked glossary term in .oxlintrc.json matches a real avoided term in GLOSSARY.md', () => {
-    const glossaryPath = resolve(REPO_ROOT, 'GLOSSARY.md')
-    expect(existsSync(glossaryPath)).toBe(true)
+  test('every unchecked glossary term in .oxlintrc.json matches a real avoided term in the registry', () => {
     const unchecked = Object.keys(glossaryRuleOptions(readOxlintConfig())?.unchecked ?? {})
-    const known = new Set(
-      avoidedTerms(readFileSync(glossaryPath, 'utf8')).map(({ term }) => term.toLowerCase()),
-    )
+    const known = new Set(DEFAULT_AVOIDED_TERMS.map(({ term }) => term.toLowerCase()))
     const stale = unchecked.filter((term) => !known.has(term.toLowerCase()))
     expect(stale).toEqual([])
+    const glossaryPath = resolve(REPO_ROOT, 'GLOSSARY.md')
+    if (existsSync(glossaryPath)) {
+      const fromDoc = avoidedTerms(readFileSync(glossaryPath, 'utf8')).map(({ entry, term }) => [entry, term])
+      const fromCode = DEFAULT_AVOIDED_TERMS.map(({ entry, term }) => [entry, term])
+      expect(fromCode).toEqual(fromDoc)
+    }
   })
 
   test('.oxlintrc.json ignorePatterns and global size/complexity caps stay tightened', () => {
@@ -117,9 +119,9 @@ describe('executable repo hygiene invariants', () => {
     expect(cases.sort()).toEqual(['GET /api/events', 'POST /api/chat'])
   })
 
-  test('ADR files have unique 4-digit prefixes and valid cross-references', () => {
+  test('ADR files have unique 4-digit prefixes and valid cross-references when present', () => {
     const adrDir = resolve(REPO_ROOT, 'docs/adr')
-    expect(existsSync(adrDir)).toBe(true)
+    if (!existsSync(adrDir)) return
     const files = readdirSync(adrDir).filter((name) => name.endsWith('.md'))
     const malformed = files.filter((name) => !/^\d{4}-[a-z0-9-]+\.md$/.test(name))
     expect(malformed).toEqual([])

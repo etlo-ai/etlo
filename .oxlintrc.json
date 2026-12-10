@@ -116,7 +116,6 @@
     "etlo/glossary-terms": [
       "error",
       {
-        "glossary": "GLOSSARY.md",
         "unchecked": {
           "account": "**Account** is itself a glossary term; the word is avoided only for a provider sign-in",
           "appearance": "**Appearance** is itself a glossary term; the word is avoided only for a theme",

@@ -27,6 +27,12 @@ const HAND_BUILT: { pattern: RegExp; message: string }[] = [
     message:
       'Use `Panel` (`PanelHeader`, `PanelFooter`) from `~/components/ui/panel` instead of a hand-built `rounded-xl border overflow-hidden` frame.',
   },
+  {
+    pattern:
+      /(?=.*(?:^|[\s:])bg-popover(?:$|[\s:]))(?=.*(?:^|[\s:])ring-popover-outline(?:$|[\s:]))(?=.*(?:^|[\s:])shadow-(?:md|2xl)(?:$|[\s:]))/,
+    message:
+      'Import `POPUP_SURFACE` or `MODAL_SURFACE` from `~/components/ui/surface` instead of writing literal popover/modal surface classes.',
+  },
 ]
 
 const CURSOR_POINTER = /(?:^|[\s:'"`])cursor-pointer(?:$|[\s:'"`])/
@@ -45,6 +51,11 @@ const STYLE_GUARDRAILS: { trigger: string; pattern: RegExp; message: string }[] 
     pattern: /(?:^|[\s:'"`])h-screen(?:$|[\s:'"`])/,
     message: 'Use `h-full` inside desktop panes or `h-dvh` instead of `h-screen`.',
   },
+  {
+    trigger: 'animate-spin',
+    pattern: /(?:^|[\s:'"`])animate-spin(?:$|[\s:'"`])/,
+    message: 'Use `Spinner` from `~/components/ui/spinner` instead of `animate-spin`.',
+  },
 ]
 
 const RAW_TAG_MESSAGES: Record<string, string> = {
@@ -56,8 +67,6 @@ const RAW_ROLE_MESSAGES: Record<string, string> = {
   progressbar:
     'Use `Progress` from `~/components/ui/progress` instead of a hand-built `role="progressbar"` element.',
 }
-
-const LOADER_ICONS = new Set(['LoaderCircleIcon', 'Loader2Icon'])
 
 type JsxOpeningLike = {
   type: string
@@ -100,8 +109,6 @@ function childExpressions(node: Node): Node[] {
   return []
 }
 
-const ANIMATE_SPIN = /animate-spin/
-
 function attrStringValue(attr: NonNullable<JsxOpeningLike['attributes']>[number]): string | undefined {
   const { value } = attr
   if (!value) return undefined
@@ -139,6 +146,12 @@ const CHROME_HEADING_TAGS = new Set([
   'CardTitle',
   'EmptyTitle',
   'AlertTitle',
+  'PageHeaderTitle',
+  'PageTitle',
+  'SectionTitle',
+  'GroupLabel',
+  'PopoverTitle',
+  'ItemTitle',
 ])
 
 function exprMatchesPattern(node: Node | null | undefined, pattern: RegExp): boolean {
@@ -186,9 +199,6 @@ function jsxElementMessage(node: JsxOpeningLike, tagName: string): string | unde
   if (tagMessage) return tagMessage
   const role = staticAttrString(node, 'role')
   if (role && RAW_ROLE_MESSAGES[role] && /^[a-z]/.test(tagName)) return RAW_ROLE_MESSAGES[role]
-  if (LOADER_ICONS.has(tagName) && (node.attributes ?? []).some((a) => attrMatchesPattern(a, ANIMATE_SPIN))) {
-    return 'Use `Spinner` from `~/components/ui/spinner` instead of a spinning loader icon.'
-  }
   return componentPropMessage(node, tagName)
 }
 
