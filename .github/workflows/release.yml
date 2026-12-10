@@ -138,6 +138,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -166,6 +167,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           set -euo pipefail
@@ -175,7 +177,7 @@ jobs:
             [ -n "${!var:-}" ] || missing+=("$var")
           done
           if [ "$DRY_RUN" != "true" ]; then
-            for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID RELEASE_DEPLOY_KEY; do
               [ -n "${!var:-}" ] || missing+=("$var")
             done
           fi

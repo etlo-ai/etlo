@@ -39,6 +39,7 @@ Required GitHub Actions secrets on `etlo-ai/etlo`:
 - `APPLE_API_ISSUER` — App Store Connect Issuer ID UUID
 - `CLOUDFLARE_API_TOKEN` — API token with `Workers R2 Storage: Edit` on the updates bucket
 - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID
+- `RELEASE_DEPLOY_KEY` — private key matching a write-enabled repository deploy key (lets the release job push version-bump commits to `main` while `Require CI on main` is enforced on PRs)
 - `OPENAI_API_KEY` *(optional)* — writes AI release notes in CI via OpenAI (`ETLO_RELEASE_NOTES_MODEL`, default `gpt-5.4`); if unset or unavailable, CI releases without AI notes (`--optional-notes`) and still includes the download link and change list.
 
 From a clean tree:
