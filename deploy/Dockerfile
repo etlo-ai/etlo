@@ -24,6 +24,7 @@ COPY packages/engine/package.json packages/engine/
 COPY packages/live-value/package.json packages/live-value/
 COPY packages/theme/package.json packages/theme/
 COPY packages/calendar/package.json packages/calendar/
+COPY packages/charts/package.json packages/charts/
 RUN bun install --frozen-lockfile --ignore-scripts
 
 COPY . .
