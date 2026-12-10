@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { parseDay } from '@etlo/calendar'
 import { compileFilters } from '../dashboards/filters.ts'
-import { cleanup, openTestEngine, owner, workspaceOf, onceForAllTests } from '../testing/harness.ts'
+import { QueryRefused } from '../query/read-only-select.ts'
+import {
+  cleanup,
+  demoEngine,
+  duckdbOf,
+  onceForAllTests,
+  openTestEngine,
+  owner,
+  viewer,
+  workspaceOf,
+} from '../testing/harness.ts'
 
 afterEach(cleanup)
 
@@ -22,8 +32,9 @@ describe('DuckDB has no file, network or extension access', () => {
   test('from ad-hoc queries and the SQL editor', async () => {
     const engine = await asTheAppDoes()
     for (const sql of probes) {
-      await expect(engine.query(owner, sql)).rejects.toThrow('disabled by configuration')
-      await expect(engine.runSql(owner, sql)).rejects.toThrow('disabled by configuration')
+      await expect(duckdbOf(engine).select(sql, 10)).rejects.toThrow('disabled by configuration')
+      await expect(engine.query(owner, sql)).rejects.toBeInstanceOf(QueryRefused)
+      await expect(engine.runSql(owner, sql)).rejects.toBeInstanceOf(QueryRefused)
     }
   })
 
@@ -40,11 +51,11 @@ describe('DuckDB has no file, network or extension access', () => {
 
   test('and the settings are locked', async () => {
     const engine = await asTheAppDoes()
-    const settings = await engine.query(
-      owner,
+    const settings = await duckdbOf(engine).select(
       `select current_setting('TimeZone') as tz, current_setting('enable_external_access') as external,
               current_setting('autoload_known_extensions') as autoload, current_setting('lock_configuration') as locked,
               current_setting('allow_unsigned_extensions') as unsigned`,
+      1,
     )
     expect(settings.rows[0]).toEqual({
       tz: 'UTC',
@@ -53,6 +64,42 @@ describe('DuckDB has no file, network or extension access', () => {
       locked: true,
       unsigned: false,
     })
+  })
+})
+
+describe('Engine.query and Engine.runSql refuse internal schemas, checkpoints, dynamic SQL and engine state', () => {
+  const refusedProbes = [
+    'select * from _sync.stream_state',
+    'select * from _SYNC.stream_state',
+    'select * from wh._sync.stream_state',
+    'select * from _sync_stage.batch',
+    'select * from information_schema.tables',
+    'select * from checkpoint()',
+    "select * from query('select * from demo.deal')",
+    "select * from query_table('demo.deal')",
+    'select * from duckdb_databases()',
+    'select * from duckdb_settings()',
+    'select * from pragma_database_list',
+    "select current_setting('temp_directory') as temp_dir",
+    "select write_log('test')",
+    'select duckdb_version() as v',
+    'select pragma_version() as v',
+  ]
+
+  test('for both viewers and owners', async () => {
+    const engine = await demoEngine()
+    for (const actor of [viewer, owner]) {
+      for (const sql of refusedProbes) {
+        await expect(engine.query(actor, sql), `${actor.role} query: ${sql}`).rejects.toBeInstanceOf(
+          QueryRefused,
+        )
+        await expect(engine.runSql(actor, sql), `${actor.role} runSql: ${sql}`).rejects.toBeInstanceOf(
+          QueryRefused,
+        )
+      }
+      expect((await engine.query(actor, 'select count(*) as n from demo.deal')).rows[0]!.n).toBeGreaterThan(0)
+      expect((await engine.runSql(actor, 'select id from demo.deal limit 2')).rows).toHaveLength(2)
+    }
   })
 })
 

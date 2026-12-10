@@ -65,9 +65,24 @@ function addJoiningOverlap(spansInOrder: TextSpan[], span: TextSpan) {
 const LONE_SURROGATES = /\p{Surrogate}/gu
 const REPLACEMENT_CHARACTER = String.fromCodePoint(0xfffd)
 const PLAIN_SECRET = /^[A-Za-z0-9._-]+$/
+const HAS_LIKE_META = /[\\_%]/
+const LIKE_META = /[\\_%]/g
+
+const likeEscaped = (value: string) => value.replace(LIKE_META, '\\$&')
+
+function likeEscapedForms(secret: string): string[] {
+  if (!HAS_LIKE_META.test(secret)) return []
+  const escaped = likeEscaped(secret)
+  const forms = [escaped, jsonStringBody(escaped)]
+  if (secret.includes("'")) {
+    const sqlDoubled = escaped.replaceAll("'", "''")
+    forms.push(sqlDoubled, jsonStringBody(sqlDoubled))
+  }
+  return forms
+}
 
 function secretForms(secret: string): string[] {
-  if (PLAIN_SECRET.test(secret)) return [secret]
+  if (PLAIN_SECRET.test(secret)) return [secret, ...likeEscapedForms(secret)]
   const asARequestSendsIt = secret.replace(LONE_SURROGATES, REPLACEMENT_CHARACTER)
   const jsonEscaped = jsonStringBody(secret)
   const sqlEscaped = secret.includes("'")
@@ -87,6 +102,7 @@ function secretForms(secret: string): string[] {
     jsonEscaped,
     jsonStringBody(jsonEscaped),
     ...sqlEscaped,
+    ...likeEscapedForms(secret),
   ]
 }
 
@@ -100,7 +116,7 @@ const QUERY_PASSWORD = /([?&]\w*password=)[^&#\s]*/gi
 
 const PAIR_PASSWORD = /(?<![?&\w])(\w*password\s*=\s*)(?:'(?:\\.|[^'\\])*'?|\S+)/gi
 
-const ACCESS_TOKEN = /()etlo_mcp_[A-Za-z0-9_-]{8,}/g
+const ACCESS_TOKEN = /()etlo(?:\\{1,2})?_mcp(?:\\{1,2})?_(?:\\{1,2}_|[A-Za-z0-9_-]){8,}/g
 
 const PASSWORD_HINT = /password/i
 
@@ -124,7 +140,7 @@ function appendPasswordSpans(text: string, spans: TextSpan[] | undefined): TextS
     spans = collectMatches(text, QUERY_PASSWORD, 0, spans)
     spans = collectMatches(text, PAIR_PASSWORD, 0, spans)
   }
-  if (text.includes(ACCESS_TOKEN_PREFIX)) {
+  if (text.includes('etlo')) {
     spans = collectMatches(text, ACCESS_TOKEN, 0, spans)
   }
   return spans

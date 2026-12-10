@@ -1,9 +1,9 @@
 {
   "scores": {
-    "packages/connector-sdk/src/declarative/zip-directory.ts": 57,
+    "packages/connector-sdk/src/declarative/zip-directory.ts": 61,
     "packages/connector-sdk/src/declarative/zip-reader.ts": 61,
     "packages/connector-sdk/src/network.ts": 70,
-    "packages/connector-sdk/src/redact.ts": 66,
+    "packages/connector-sdk/src/redact.ts": 72,
     "packages/engine/src/auth/fast-session.ts": 84,
     "packages/engine/src/auth/members.ts": 85,
     "packages/engine/src/auth/principal.ts": 69,

@@ -1,4 +1,6 @@
 import { WAREHOUSE_CATALOGS } from '../db/revisions.ts'
+import type { Warehouse } from '../db/warehouse.ts'
+import { maskTextSafe, type MaskSecrets } from '../shared/masking.ts'
 import { inSyncSchema } from '../shared/warehouse-names.ts'
 import {
   type AstTableExtraction,
@@ -24,7 +26,7 @@ const ENGINE_STATE_FUNCTIONS = new Set([
   'setseed',
 ])
 
-const ENGINE_STATE_PREFIXES = ['duckdb_', 'pragma_']
+const ENGINE_STATE_PREFIXES = ['duckdb_', 'pragma_', 'write_']
 
 const TABLES_HINT = 'list_tables lists the source tables and models it can read.'
 
@@ -49,6 +51,12 @@ function functionRefusal(extracted: AstTableExtraction): ReadOnlySelect | null {
   if (state !== undefined) {
     return refused(
       `run_query refuses ${state}(): it reads the engine's own settings or state, not workspace data.`,
+    )
+  }
+  const qualified = extracted.qualifiedFunctions[0]
+  if (qualified !== undefined) {
+    return refused(
+      `run_query refuses qualified function ${qualified}(): call SQL functions without a catalog or schema prefix.`,
     )
   }
   const tableFunction = extracted.tableFunctions.find((name) => !ALLOWED_TABLE_FUNCTIONS.has(name))
@@ -102,4 +110,17 @@ export function readOnlySelect(parsed: SqlAstResult, knownTables: Iterable<strin
   }
   const known = new Map([...knownTables].map((table) => [table.toLowerCase(), table]))
   return readTables(extracted, known)
+}
+
+export async function checkWarehouseReadOnlySelect(db: Warehouse, sql: string, mask: MaskSecrets) {
+  const [warehouseTables, parsed] = await Promise.all([db.tables({ bookkeeping: true }), db.parseSqlAst(sql)])
+  const known = warehouseTables.map(({ schema, table }) => `${schema}.${table}`)
+  const checked = readOnlySelect(parsed, known)
+  if (checked.kind === 'refused') {
+    throw new QueryRefused(await maskTextSafe(checked.reason, mask, 'Query refused.'))
+  }
+  if (parsed.kind === 'error') {
+    throw new QueryRefused(await maskTextSafe(parsed.message, mask, 'Query refused.'))
+  }
+  return { warehouseTables, parsed, tables: checked.tables }
 }

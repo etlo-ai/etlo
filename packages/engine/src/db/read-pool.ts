@@ -41,6 +41,7 @@ export async function selectWithReader(
   timeoutMs: number,
   params?: Record<string, string | number | boolean>,
   signal?: AbortSignal,
+  maxResultBytes?: number,
 ): Promise<QueryResult & { truncated: boolean }> {
   const prepared = await reader.acquireSelect(sql)
   try {
@@ -54,7 +55,7 @@ export async function selectWithReader(
     )
     try {
       const truncated = resultReader.currentRowCount > maxRows
-      return { ...toQueryResult(resultReader, maxRows), truncated }
+      return { ...toQueryResult(resultReader, maxRows, maxResultBytes), truncated }
     } finally {
       resultReader.closeSync()
     }

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { hkdfSync, randomBytes } from 'node:crypto'
+import { createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { chmod, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import {
+  deriveAuthSecret,
   deriveWarehouseKey,
   encryptedFileSecrets,
   parseSecretsKey,
@@ -74,6 +75,16 @@ describe('encrypted file secrets', () => {
     expect(text).not.toContain('ghp_123')
     expect(text).not.toContain('github')
     expect((await stat(path)).mode & 0o777).toBe(0o600)
+
+    await secrets.delete('github', 'token')
+    const raw = JSON.parse(await readFile(path, 'utf8')) as { iv: string; tag: string; data: string }
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(raw.iv, 'base64'))
+    decipher.setAuthTag(Buffer.from(raw.tag, 'base64'))
+    const plain = Buffer.concat([
+      decipher.update(Buffer.from(raw.data, 'base64')),
+      decipher.final(),
+    ]).toString('utf8')
+    expect(JSON.parse(plain)).toEqual({})
   })
 
   test('every write uses a fresh IV', async () => {
@@ -224,6 +235,19 @@ describe('the key file', () => {
     await writeFile(path, 'not base64!\n', { mode: 0o600 })
     await expect(readKeyFile(path)).rejects.toThrow('base64')
   })
+
+  test('rethrows non-ENOENT stat errors and non-EEXIST write errors without recursing', async () => {
+    const dir = await tempDir()
+    const blocker = join(dir, 'not-a-dir')
+    await writeFile(blocker, 'x')
+    await expect(readKeyFile(join(blocker, 'secrets.key'))).rejects.toThrow(/ENOTDIR/)
+
+    const readOnlyDir = join(dir, 'readonly')
+    await readKeyFile(join(readOnlyDir, 'seed.key'))
+    await chmod(readOnlyDir, 0o500)
+    onCleanup(() => chmod(readOnlyDir, 0o700))
+    await expect(readKeyFile(join(readOnlyDir, 'second.key'))).rejects.toThrow(/EACCES|EPERM/)
+  })
 })
 
 describe('scoped secrets', () => {
@@ -257,5 +281,21 @@ describe('the warehouse key', () => {
     expect(deriveWarehouseKey(Buffer.alloc(32, 7))).toBe(pinned)
     const recomputed = hkdfSync('sha256', Buffer.alloc(32, 7), Buffer.alloc(0), 'warehouse', 32)
     expect(Buffer.from(recomputed).toString('base64')).toBe(pinned)
+  })
+})
+
+describe('the auth secret', () => {
+  test('is derived deterministically with HKDF info "auth", distinct from the raw and warehouse keys, and rejects wrong key sizes', () => {
+    const secretsKey = Buffer.alloc(32, 7)
+    const derived = deriveAuthSecret(secretsKey)
+    expect(deriveAuthSecret(Buffer.from(secretsKey))).toBe(derived)
+    expect(Buffer.from(derived, 'base64')).toHaveLength(32)
+    expect(derived).not.toBe(secretsKey.toString('base64'))
+    expect(derived).not.toBe(deriveWarehouseKey(secretsKey))
+    expect(deriveAuthSecret(randomBytes(32))).not.toBe(derived)
+    expect(() => deriveAuthSecret(randomBytes(16))).toThrow('32 bytes')
+
+    const recomputed = hkdfSync('sha256', secretsKey, Buffer.alloc(0), 'auth', 32)
+    expect(derived).toBe(Buffer.from(recomputed).toString('base64'))
   })
 })

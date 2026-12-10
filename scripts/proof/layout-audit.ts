@@ -147,6 +147,8 @@ const INSTALL_LAYOUT_AUDIT_SCRIPT = `(() => {
       if (cx > clip.left + 1 && cx < clip.right - 1 && cy > clip.top + 1 && cy < clip.bottom - 1) {
         const hit = document.elementFromPoint(cx, cy);
         if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) {
+          const floatingOverlay = hit.closest('[data-floating-chat][data-state="open"]');
+          if (floatingOverlay && !el.closest('[data-floating-chat]')) continue;
           const label = el.closest('label');
           if (!(label && label.contains(hit))) {
             const target = describeControl(el);

@@ -286,15 +286,27 @@ function DrawnWidget({
       />
     )
   }
+  if (comparisonPicked && onPick) {
+    return (
+      <KpiValue
+        widget={widget}
+        result={result}
+        comparison={data.widget.comparison}
+        currency={currency}
+        numberIsPoint
+        onPickNumber={onPick}
+        onPickComparison={onPick}
+      />
+    )
+  }
   return (
-    <KpiPoint title={widget.title} onPick={onPick} comparisonPicked={comparisonPicked}>
+    <KpiPoint title={widget.title} onPick={onPick}>
       <KpiValue
         widget={widget}
         result={result}
         comparison={data.widget.comparison}
         currency={currency}
         numberIsPoint={onPick !== undefined}
-        onPickComparison={comparisonPicked ? onPick : undefined}
       />
     </KpiPoint>
   )

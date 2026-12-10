@@ -6,10 +6,22 @@ const CORE_VIEWS = [
   '/?view=data',
   '/?view=connectors',
   '/?view=history',
+  '/?view=chat',
 ] as const
 
 export default defineProof(
-  async ({ page, goto, audit, gridlines, telemetry, resetTelemetry, snapshot, assertNoErrors, newPage }) => {
+  async ({
+    page,
+    goto,
+    settled,
+    audit,
+    gridlines,
+    telemetry,
+    resetTelemetry,
+    snapshot,
+    assertNoErrors,
+    newPage,
+  }) => {
     const summary: { path: string; controls: number; apiRequests: number; duplicateFetches: number }[] = []
 
     for (const path of CORE_VIEWS) {
@@ -58,6 +70,16 @@ export default defineProof(
     if (narrowLayout.violations.length > 0) {
       throw new Error(
         `Narrow light layout violations on /?dashboard=sales: ${JSON.stringify(narrowLayout.violations)}`,
+      )
+    }
+
+    await goto('/?view=connectors')
+    await page.getByRole('button', { name: 'Build a connector' }).click()
+    await settled()
+    const connectorsChatLayout = await audit()
+    if (connectorsChatLayout.violations.length > 0) {
+      throw new Error(
+        `Connectors floating chat layout violations: ${JSON.stringify(connectorsChatLayout.violations)}`,
       )
     }
 

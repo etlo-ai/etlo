@@ -64,6 +64,84 @@ export function threadsForMemoryLimit(limit: string, cpus = availableParallelism
   return capped < cpus ? capped : undefined
 }
 
+function memoryLimitBytesOf(settings: DuckDBSettings, env: NodeJS.ProcessEnv = process.env) {
+  const limit = memoryLimitOf(settings, env)
+  return limit === undefined ? undefined : parseMemoryLimitBytes(limit)
+}
+
+const DEFAULT_MAX_RESULT_BYTES = 16 * 1024 * 1024
+const MIN_MAX_RESULT_BYTES = 1 * 1024 * 1024
+const MAX_EXPANSION_BYTES = 1 * 1024 * 1024
+const MAX_BITSTRING_BITS = MAX_EXPANSION_BYTES * 8
+const MAX_BAR_WIDTH = 10_000
+
+export function maxResultBytesOf(settings: DuckDBSettings, env: NodeJS.ProcessEnv = process.env) {
+  const memBytes = memoryLimitBytesOf(settings, env)
+  if (memBytes === undefined) return DEFAULT_MAX_RESULT_BYTES
+  return Math.min(DEFAULT_MAX_RESULT_BYTES, Math.max(MIN_MAX_RESULT_BYTES, Math.floor(memBytes / 4)))
+}
+
+export function warehouseBootstrapSql(syncSchema: string, stageSchema: string) {
+  return `
+    create schema if not exists ${syncSchema};
+    create schema if not exists ${stageSchema};
+    create schema if not exists models;
+    create table if not exists ${syncSchema}.stream_state (
+      source_id varchar, stream varchar, state json, updated_at timestamp,
+      primary key (source_id, stream));
+    create table if not exists ${syncSchema}.stream_mode (
+      source_id varchar, stream varchar, mode varchar,
+      primary key (source_id, stream));
+    create table if not exists ${syncSchema}.stream_key (
+      source_id varchar, stream varchar, key json,
+      primary key (source_id, stream));
+    create table if not exists ${syncSchema}.stream_snapshot (
+      source_id varchar, stream varchar, completed_at timestamp,
+      primary key (source_id, stream));
+    create table if not exists ${syncSchema}.stream_resync (
+      source_id varchar, stream varchar, asked_at timestamp,
+      primary key (source_id, stream));
+    create table if not exists ${syncSchema}.source_state (
+      source_id varchar primary key, state json, updated_at timestamp);
+    create table if not exists ${syncSchema}.stream_names (
+      source_id varchar, stream varchar, source varchar, column_sources json,
+      primary key (source_id, stream));
+  `
+}
+
+export const BOUNDED_EXPANSION_MACROS_SQL = `
+  create temp macro repeat(s, n) as
+    case
+      when s is null or n is null then null
+      when n <= 0 then system.main.repeat(s, 0)
+      when (strlen(s::varchar)::hugeint * n::hugeint) > ${MAX_EXPANSION_BYTES} then error('repeat() exceeds the 1 MiB output limit')
+      else system.main.repeat(s, least(n::bigint, (${MAX_EXPANSION_BYTES} // greatest(strlen(s::varchar)::bigint, 1))))
+    end;
+  create temp macro lpad(s, n, pad) as
+    case
+      when s is null or n is null or pad is null then null
+      when n::hugeint * greatest(strlen(pad::varchar)::hugeint, 1::hugeint) > ${MAX_EXPANSION_BYTES} then error('lpad() exceeds the 1 MiB output limit')
+      else system.main.lpad(s, least(n::integer, (${MAX_EXPANSION_BYTES} // greatest(strlen(pad::varchar)::integer, 1))), pad)
+    end;
+  create temp macro rpad(s, n, pad) as
+    case
+      when s is null or n is null or pad is null then null
+      when n::hugeint * greatest(strlen(pad::varchar)::hugeint, 1::hugeint) > ${MAX_EXPANSION_BYTES} then error('rpad() exceeds the 1 MiB output limit')
+      else system.main.rpad(s, least(n::integer, (${MAX_EXPANSION_BYTES} // greatest(strlen(pad::varchar)::integer, 1))), pad)
+    end;
+  create temp macro bitstring(s, n) as
+    case
+      when s is null or n is null then null
+      when n::hugeint > ${MAX_BITSTRING_BITS} then error('bitstring() exceeds the 1 MiB output limit')
+      else system.main.bitstring(s, least(n::integer, ${MAX_BITSTRING_BITS}))
+    end;
+  create temp macro bar(x, mn, mx, w := 80.0) as
+    case
+      when w > ${MAX_BAR_WIDTH} then error('bar() exceeds the 10000 character width limit')
+      else system.main.bar(x, mn, mx, least(w::double, ${MAX_BAR_WIDTH}.0))
+    end;
+`
+
 function memoryLimitOf(settings: DuckDBSettings, env: NodeJS.ProcessEnv) {
   if (settings.memoryLimit) return settings.memoryLimit
   const budget = env.ETLO_MEMORY_LIMIT

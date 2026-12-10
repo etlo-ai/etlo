@@ -23,7 +23,8 @@ import { buildChecksDetail, maskedModelRepairMessage } from './models/checks-det
 import type { UpstreamSyncOutcome } from './models/repair.ts'
 import * as browse from './query/browse.ts'
 import type { BrowseInput } from './query/browse.ts'
-import { QueryRefused, readOnlySelect } from './query/read-only-select.ts'
+import { checkWarehouseReadOnlySelect } from './query/read-only-select.ts'
+import { maskTextSafe } from './shared/masking.ts'
 import type { ModelChecksDetail } from './shared/model-checks.ts'
 import type { DashboardDef } from './shared/types.ts'
 import type { UnreadableDashboard } from './workspace/dashboard-file.ts'
@@ -68,24 +69,22 @@ export class EngineProjectBase extends EngineSyncBase {
   async query(principal: Principal, sql: string, maxRows = 100) {
     assertPermission(principal, 'read')
     await this.waitForSqlSources(sql)
-    return this.db.select(sql, maxRows)
+    await checkWarehouseReadOnlySelect(this.db, sql, this.parts.maskAll)
+    return this.maskErrors(() => this.db.select(sql, maxRows))
   }
 
   async readOnlyQuery(principal: Principal, sql: string, { maxRows, signal }: ReadOnlyQueryOptions) {
     assertPermission(principal, 'read')
-    const [warehouseTables, parsed] = await Promise.all([
-      this.db.tables({ bookkeeping: true }),
-      this.db.parseSqlAst(sql),
-    ])
-    const known = warehouseTables.map(({ schema, table }) => `${schema}.${table}`)
-    const checked = readOnlySelect(parsed, known)
-    if (checked.kind === 'refused') throw new QueryRefused(checked.reason)
-    if (parsed.kind === 'error') throw new QueryRefused(parsed.message)
-    const reads = ProjectLineage.queryReads(parsed.statements, warehouseTables, checked.tables)
     await this.waitForSqlSources(sql)
+    const { warehouseTables, parsed, tables } = await checkWarehouseReadOnlySelect(
+      this.db,
+      sql,
+      this.parts.maskAll,
+    )
+    const reads = ProjectLineage.queryReads(parsed.statements, warehouseTables, tables)
     return this.maskErrors(async () => ({
       ...(await this.db.select(sql, maxRows, undefined, signal)),
-      tables: checked.tables,
+      tables,
       reads,
     }))
   }
@@ -94,7 +93,7 @@ export class EngineProjectBase extends EngineSyncBase {
     try {
       return await run()
     } catch (error) {
-      const [message] = await this.parts.mask([errorMessage(error)])
+      const message = await maskTextSafe(errorMessage(error), this.parts.maskAll, 'Query failed.')
       throw new Error(message, { cause: error })
     }
   }
@@ -128,8 +127,11 @@ export class EngineProjectBase extends EngineSyncBase {
   async runSql(principal: Principal, sql: string, input: BrowseInput = {}) {
     assertPermission(principal, 'read')
     await this.waitForSqlSources(sql)
+    await checkWarehouseReadOnlySelect(this.db, sql, this.parts.maskAll)
     const { timezone } = this.parts.projectClock.moment()
-    return this.parts.sqlCache.run(this.db, sql, input, await this.parts.revisions.all(), timezone)
+    return this.maskErrors(async () =>
+      this.parts.sqlCache.run(this.db, sql, input, await this.parts.revisions.all(), timezone),
+    )
   }
 
   async misfitCounts(principal: Principal, columns: readonly TableColumn[]): Promise<TableColumnMisfits[]> {

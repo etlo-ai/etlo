@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { MIN_REDACTED_SECRET_LENGTH, redact } from './connector.ts'
+import { errorMessage, MIN_REDACTED_SECRET_LENGTH, redact } from './connector.ts'
 import { maskBody, maskDeep, maskJwts, maskValues } from './masking.ts'
 import { maskedBySession } from './network.ts'
 
@@ -27,6 +27,10 @@ test("a secret under four characters is left as it is, so a dummy basic-auth pas
   const long = 'y'.repeat(MIN_REDACTED_SECRET_LENGTH)
   expect(MIN_REDACTED_SECRET_LENGTH).toBe(4)
   expect(redact(`user ${short} ${long}`, { short, long })).toBe(`user ${short} ***`)
+  expect(redact(long, { long })).toBe('***')
+  expect(redact(short, { long })).toBe(short)
+  expect(errorMessage(new Error('boom'))).toBe('boom')
+  expect(errorMessage('plain text')).toBe('plain text')
 })
 
 test('a run of text that repeats a secret over itself is masked once', () => {
@@ -81,6 +85,33 @@ test('a secret containing an apostrophe is masked in both SQL-doubled and DuckDB
   const secret = "abc'def"
   expect(redact("where x != 'abc''def'", { secret })).toBe("where x != '***'")
   expect(redact("where x != E'abc\\'def'", { secret })).toBe("where x != E'***'")
+  const slashQuote = "abc\\'def"
+  expect(redact("where x != E'abc\\\\\\'def'", { slashQuote })).toBe("where x != E'***'")
+})
+
+test('secrets and etlo_mcp_ tokens are masked in LIKE-escaped and JSON-encoded LIKE-escaped forms', () => {
+  const stripeKey = 'sk_live_999888777'
+  expect(redact(`region ILIKE '%sk\\_live\\_999888777%' ESCAPE '\\'`, { key: stripeKey })).toBe(
+    `region ILIKE '%***%' ESCAPE '\\'`,
+  )
+  expect(redact(JSON.stringify({ sql: `ILIKE '%sk\\_live\\_999888777%'` }), { key: stripeKey })).toBe(
+    '{"sql":"ILIKE \'%***%\'"}',
+  )
+
+  const complex = "sec%ret_val\\1'2"
+  const likeForm = "sec\\%ret\\_val\\\\1''2"
+  expect(redact(`x ILIKE '%${likeForm}%' ESCAPE '\\'`, { complex })).toBe(`x ILIKE '%***%' ESCAPE '\\'`)
+  expect(redact(JSON.stringify({ sql: likeForm }), { complex })).toBe('{"sql":"***"}')
+
+  const mcpToken = 'etlo_mcp_AbCdEfGh123456'
+  expect(redact(`region ILIKE '%etlo\\_mcp\\_AbCdEfGh123456%' ESCAPE '\\'`, {})).toBe(
+    `region ILIKE '%***%' ESCAPE '\\'`,
+  )
+  expect(redact(JSON.stringify({ sql: `etlo\\_mcp\\_AbCdEfGh123456` }), {})).toBe('{"sql":"***"}')
+  expect(redact(`etlo\\_mcp\\_part\\_one\\_1234`, {})).toBe('***')
+  expect(redact(`hint: etlo\\_mcp\\_…\\_abc and ${mcpToken.slice(0, 12)}`, {})).toBe(
+    'hint: etlo\\_mcp\\_…\\_abc and etlo_mcp_AbC',
+  )
 })
 
 test('a value a session keeps is masked at any depth, as written, URL-encoded or JSON-escaped', () => {

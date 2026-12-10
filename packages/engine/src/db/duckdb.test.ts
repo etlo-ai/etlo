@@ -81,11 +81,11 @@ describe('an encrypted warehouse', () => {
     })
     const engine = await openTestEngine({ ...inProcess([sample]), inMemory: false })
     await workspaceOf(engine).saveSource({ id: 'sample', name: 'Sample', connector: 'sample', config: {} })
-    const settings = await engine.query(
-      owner,
+    const settings = await duckdbOf(engine).select(
       `select current_database() as db, current_setting('temp_directory') as temp,
               current_setting('temp_file_encryption') as encrypted_temp,
               current_setting('enable_external_access') as external, current_setting('lock_configuration') as locked`,
+      1,
     )
     expect(settings.rows[0]).toEqual({
       db: 'wh',
@@ -240,9 +240,9 @@ describe('a plain warehouse', () => {
     plain.closeSync()
     const reopened = await openTestEngine({ root, duckdb: { encryptionKey: undefined } })
     expect(await marker(reopened)).toEqual([{ text: NEEDLE }])
-    const external = await reopened.query(
-      owner,
+    const external = await duckdbOf(reopened).select(
       `select current_setting('enable_external_access') as external`,
+      1,
     )
     expect(external.rows).toEqual([{ external: false }])
   })
@@ -276,7 +276,10 @@ describe('the limits the warehouse runs with', () => {
 
   test('raise the checkpoint threshold above the 16 MB sync commit size', async () => {
     const engine = await openTestEngine()
-    const result = await engine.query(owner, `select current_setting('checkpoint_threshold') as threshold`)
+    const result = await duckdbOf(engine).select(
+      `select current_setting('checkpoint_threshold') as threshold`,
+      1,
+    )
     expect(result.rows[0]).toEqual({ threshold: '122.0 MiB' })
   })
 })
@@ -300,7 +303,7 @@ describe('the memory budget of a process with several warehouses', () => {
     })
     const limit = async (settings: { warehouses?: number; memoryLimit?: string }) => {
       const engine = await openTestEngine({ duckdb: settings })
-      const result = await engine.query(owner, `select current_setting('memory_limit') as memory`)
+      const result = await duckdbOf(engine).select(`select current_setting('memory_limit') as memory`, 1)
       await closeTestEngine(engine)
       return result.rows[0]!.memory
     }

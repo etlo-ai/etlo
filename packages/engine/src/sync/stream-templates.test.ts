@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, openTestEngine, owner, workspaceOf } from '../testing/harness.ts'
+import { cleanup, duckdbOf, openTestEngine, owner, workspaceOf } from '../testing/harness.ts'
 import { localServer } from '../security/fixtures.ts'
 
 afterEach(cleanup)
@@ -117,9 +117,9 @@ describe('declarative streamTemplates on real DuckDB', () => {
     expect((await engine.query(owner, 'select id, hull from crm.boat order by id')).rows).toEqual([
       { id: 'b1', hull: 'HULL-1' },
     ])
-    const tables = await engine.query(
-      owner,
+    const tables = await duckdbOf(engine).select(
       `select table_name from information_schema.tables where table_schema = 'crm' order by table_name`,
+      100,
     )
     expect(tables.rows.map((r) => r.table_name)).toEqual(['boat', 'car', 'contact'])
   })
@@ -177,9 +177,9 @@ describe('declarative streamTemplates on real DuckDB', () => {
 
     const first = await engine.sync(owner, 'sheets')
     expect(first.status).toBe('succeeded')
-    const tables = await engine.query(
-      owner,
+    const tables = await duckdbOf(engine).select(
       `select table_name from information_schema.tables where table_schema = 'sheets' order by table_name`,
+      100,
     )
     expect(tables.rows.map((r) => r.table_name)).toEqual(['order'])
 
