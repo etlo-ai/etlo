@@ -1,0 +1,173 @@
+import { CONTRAST, type ColorRole, type FromSeeds } from '../role'
+import { accent, dimText, isLight, line, opaqueLine, page, strongText, surface } from '../seeded'
+
+const raised = surface({ onLight: 0.04, onDark: 0.06 })
+const floating = surface({ onLight: 0.04, onDark: 0.09 })
+const fill = surface({ onLight: -0.035, onDark: 0.124 })
+
+const scrim: FromSeeds = ({ seeds }) => ({ l: 0, c: 0, h: 0, alpha: isLight(seeds.background) ? 0.3 : 0.4 })
+
+export const PAGE_ROLES = [
+  {
+    name: 'background',
+    kind: 'surface',
+    fromSeeds: page,
+    stock: { light: '#ffffff', dark: '#121417' },
+  },
+  {
+    name: 'foreground',
+    kind: 'text',
+    on: ['background', 'card', 'popover', 'muted', 'secondary', 'accent'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'card',
+    kind: 'surface',
+    fromSeeds: raised,
+    stock: { light: '#ffffff', dark: '#1c1f24' },
+  },
+  {
+    name: 'card-foreground',
+    kind: 'text',
+    on: ['card'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'popover',
+    kind: 'surface',
+    fromSeeds: floating,
+    stock: { light: '#ffffff', dark: '#22262c' },
+  },
+  {
+    name: 'popover-foreground',
+    kind: 'text',
+    on: ['popover'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'primary',
+    kind: 'surface',
+    fromSeeds: accent,
+    stock: { light: '#1f2328', dark: '#eceff3' },
+  },
+  {
+    name: 'primary-foreground',
+    kind: 'text',
+    on: ['primary'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#ffffff', dark: '#121417' },
+  },
+  {
+    name: 'secondary',
+    kind: 'surface',
+    fromSeeds: fill,
+    stock: { light: '#f6f6f6', dark: '#272b31' },
+  },
+  {
+    name: 'secondary-foreground',
+    kind: 'text',
+    on: ['secondary'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'muted',
+    kind: 'surface',
+    fromSeeds: fill,
+    stock: { light: '#eef0f2', dark: '#272b31' },
+  },
+  {
+    name: 'muted-foreground',
+    kind: 'text',
+    on: ['background', 'card', 'popover', 'sidebar', 'muted', 'secondary', 'accent', 'sidebar-accent'],
+    contrast: CONTRAST.text,
+    fromSeeds: dimText({ onLight: 0.5, onDark: 0.563 }),
+    stock: { light: '#656d76', dark: '#969da8' },
+  },
+  {
+    name: 'accent',
+    kind: 'surface',
+    fromSeeds: surface({ onLight: -0.04, onDark: 0.124 }),
+    stock: { light: '#f6f7f8', dark: '#272b31' },
+  },
+  {
+    name: 'accent-foreground',
+    kind: 'text',
+    on: ['accent'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'border',
+    kind: 'mark',
+    on: ['background', 'card', 'popover'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.09, onDark: 0.1 }),
+    stock: { light: '#e4e5e5', dark: 'oklch(1 0 0 / 10%)' },
+  },
+  {
+    name: 'input',
+    kind: 'mark',
+    on: ['background', 'card', 'popover'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.115, onDark: 0.15 }),
+    stock: { light: '#e4e5e5', dark: 'oklch(1 0 0 / 15%)' },
+  },
+  {
+    name: 'input-hover',
+    kind: 'mark',
+    on: ['background', 'card', 'popover'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.19, onDark: 0.25 }),
+    stock: { light: '#cfd3d7', dark: 'oklch(1 0 0 / 25%)' },
+  },
+  {
+    name: 'input-focus',
+    kind: 'mark',
+    on: ['background', 'card', 'popover'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.42, onDark: 0.35 }),
+    stock: { light: '#6e7781', dark: 'oklch(1 0 0 / 35%)' },
+  },
+  {
+    name: 'ring',
+    kind: 'mark',
+    on: ['background', 'card', 'popover'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: accent,
+    stock: { light: '#6e7781', dark: '#6e7681' },
+  },
+  {
+    name: 'link',
+    kind: 'text',
+    on: ['background', 'card', 'popover', 'muted'],
+    contrast: CONTRAST.text,
+    fromSeeds: accent,
+    stock: { light: '#0969da', dark: '#6ea8ff' },
+  },
+  {
+    name: 'overlay',
+    kind: 'mark',
+    on: ['background'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: scrim,
+    stock: { light: 'oklch(0 0 0 / 30%)', dark: 'oklch(0 0 0 / 40%)' },
+  },
+  {
+    name: 'popover-outline',
+    kind: 'mark',
+    on: ['popover', 'card'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: opaqueLine({ onLight: 0.1, onDark: 0.1 }),
+    stock: { light: '#e9e9ea', dark: '#383b41' },
+  },
+] as const satisfies readonly ColorRole[]

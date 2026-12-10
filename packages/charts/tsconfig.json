@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Headless chart core: no DOM, React, Node or Bun types so layout and geometry stay pure math and cannot trigger DOM reflows.
+  "compilerOptions": { "types": [] },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

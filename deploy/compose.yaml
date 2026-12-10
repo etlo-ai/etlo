@@ -1,0 +1,74 @@
+# Self-hosted Etlo: the engine (API, web UI, several workspaces in one process) behind Caddy with automatic
+# HTTPS. Copy .env.example to .env, set DOMAIN, then `docker compose up -d`. The first start prints a one-time
+# setup token in the engine log (`docker compose logs engine`) that creates the owner account.
+#
+# Plain HTTP for a tailnet or LAN host without a domain: in .env set
+#   DOMAIN=http://mini.tail1234.ts.net     Caddy then listens on port 80 only, no certificate
+#   ORIGINS=http://mini.tail1234.ts.net
+#   INSECURE_COOKIES=1                      session cookies without Secure, which browsers refuse to send over http otherwise
+# Never do this on an address strangers can reach; a tailnet is encrypted by WireGuard between its own devices.
+# For HTTPS on a tailnet without Caddy: publish the engine on the host's loopback (ports: "127.0.0.1:4317:4317"),
+# drop the caddy service, and run `tailscale serve --bg 4317`; ORIGINS is then https://<name>.ts.net.
+
+services:
+  engine:
+    # Set ETLO_IMAGE to a published tag to upgrade without the repo checkout; `build` is for `docker compose build`.
+    image: ${ETLO_IMAGE:-etlo:local}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Comma-separated <id>=<path>; each id becomes /w/<id>/, the first is the default at /.
+      WORKSPACES: ${WORKSPACES:-team=/workspaces/team}
+      # Every origin a browser uses to reach the engine. Defaults to the Caddy site; add tailnet or LAN names.
+      ORIGINS: ${ORIGINS:-https://${DOMAIN}}
+      INSECURE_COOKIES: ${INSECURE_COOKIES:-0}
+      # Whose X-Forwarded-For the engine believes: the compose network, since Caddy's address in it is dynamic.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.28.0.0/24}
+      # DuckDB memory for the whole process, split between the workspaces (e.g. 4GB). Empty means DuckDB's default.
+      ETLO_MEMORY_LIMIT: ${ETLO_MEMORY_LIMIT:-}
+      ETLO_LOG_LEVEL: ${ETLO_LOG_LEVEL:-info}
+    volumes:
+      - data:/data
+      - workspaces:/workspaces
+    # Reachable from Caddy only. Publish it yourself for `tailscale serve` or another proxy (see the header).
+    expose:
+      - '4317'
+    networks:
+      - web
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    depends_on:
+      - engine
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env, e.g. etlo.example.com}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - web
+
+networks:
+  # A fixed subnet, so TRUSTED_PROXIES can name it: Compose would otherwise pick one, and Caddy's address inside
+  # it changes between starts. Change both if 172.28.0.0/24 collides with a network of the host.
+  web:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  # Secrets key, encrypted secrets, auth database. Small, and the one thing a backup must not miss.
+  data:
+  # One folder per workspace: its git repository, uploads and DuckDB warehouse.
+  workspaces:
+  # Caddy's certificates and ACME account; losing them only means re-issuing.
+  caddy_data:
+  caddy_config:

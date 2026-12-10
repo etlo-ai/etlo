@@ -1,0 +1,27 @@
+{
+  "description": "One row per CRM deal enriched with its owner, team, and company attributes.",
+  "timeColumn": "closed_at",
+  "dimensions": {
+    "owner": {
+      "label": "Owner",
+      "description": "Sales representative who owns the deal"
+    },
+    "team": {
+      "label": "Team",
+      "description": "Sales segment (Enterprise, Mid-market, SMB)"
+    },
+    "stage": {
+      "label": "Stage",
+      "description": "Current pipeline stage"
+    },
+    "industry": {
+      "label": "Industry",
+      "description": "Customer company industry"
+    },
+    "country": {
+      "label": "Country",
+      "description": "Customer company country code"
+    }
+  },
+  "notes": "Use closed_at for won and closed metrics; use created_at for new pipeline and deal volume metrics."
+}

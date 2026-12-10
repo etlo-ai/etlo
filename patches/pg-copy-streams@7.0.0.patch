@@ -1,0 +1,42 @@
+diff --git a/copy-both.js b/copy-both.js
+index 7f3bd0f63d0c71157428c3709d32647d4319df16..381e748d934414e90a9656fce940dfaf4ce866f8 100644
+--- a/copy-both.js
++++ b/copy-both.js
+@@ -27,6 +27,7 @@ class CopyStreamQuery extends Duplex {
+     this._pgDataHandler = null
+     this._drained = false
+     this._forwarding = false
++    this._detached = false
+     this._onReadableEvent = this._onReadable.bind(this)
+     this.alignOnCopyDataFrame = options ? options.alignOnCopyDataFrame === true : false
+ 
+@@ -56,6 +57,7 @@ class CopyStreamQuery extends Duplex {
+   }
+ 
+   _detach() {
++    this._detached = true
+     const connectionStream = this.connection.stream
+     const unreadBuffer = this._buffer.take(this._buffer.size)
+     connectionStream.removeListener('readable', this._onReadableEvent)
+@@ -71,6 +73,7 @@ class CopyStreamQuery extends Duplex {
+   }
+ 
+   _cleanup() {
++    this._detached = true
+     this._buffer = null
+     this._copyDataChunks = null
+     this._pgDataHandler = null
+@@ -87,11 +90,11 @@ class CopyStreamQuery extends Duplex {
+   }
+ 
+   _forward() {
+-    if (this._forwarding || !this._drained || !this.connection) return
++    if (this._forwarding || this._detached || !this._drained || !this.connection) return
+     this._forwarding = true
+     const connectionStream = this.connection.stream
+     let chunk
+-    while (this._drained && (chunk = connectionStream.read()) !== null) {
++    while (this._drained && !this._detached && (chunk = connectionStream.read()) !== null) {
+       this._drained = this._parse(chunk)
+     }
+     this._forwarding = false

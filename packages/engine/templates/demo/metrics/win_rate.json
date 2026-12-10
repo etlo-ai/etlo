@@ -1,0 +1,15 @@
+{
+  "id": "win_rate",
+  "label": "Win rate",
+  "model": "deals",
+  "sql": "count(*) filter (where is_won)::double / nullif(count(*), 0)",
+  "rows": "is_closed",
+  "description": "Share of closed deals that ended closed-won.",
+  "synonyms": ["close rate", "conversion rate"],
+  "category": "Efficiency",
+  "timeColumn": "closed_at",
+  "defaultGrain": "month",
+  "defaultPeriod": "last_90_days",
+  "target": 0.35,
+  "format": "percent"
+}

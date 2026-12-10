@@ -1,0 +1,94 @@
+import { CONTRAST, type ColorRole, type FromSeeds } from '../role'
+import { accent, isLight, line, strongText, surface, type Amounts } from '../seeded'
+
+function raisedOffSidebar(step: Amounts): FromSeeds {
+  return ({ seeds: { background } }) =>
+    isLight(background)
+      ? { ...background, l: Math.max(0, background.l + step.onLight) }
+      : { l: 1, c: 0, h: 0, alpha: step.onDark }
+}
+
+export const SIDEBAR_ROLES = [
+  {
+    name: 'sidebar',
+    kind: 'surface',
+    fromSeeds: surface({ onLight: -0.025, onDark: -0.03 }),
+    stock: { light: '#f6f8fa', dark: '#0d0f12' },
+  },
+  {
+    name: 'sidebar-foreground',
+    kind: 'text',
+    on: ['sidebar'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'sidebar-primary',
+    kind: 'surface',
+    fromSeeds: accent,
+    stock: { light: '#1f2328', dark: '#eceff3' },
+  },
+  {
+    name: 'sidebar-primary-foreground',
+    kind: 'text',
+    on: ['sidebar-primary'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#ffffff', dark: '#121417' },
+  },
+  {
+    name: 'sidebar-accent',
+    kind: 'surface',
+    fromSeeds: surface({ onLight: -0.055, onDark: 0.124 }),
+    stock: { light: '#eceef0', dark: '#272b31' },
+  },
+  {
+    name: 'sidebar-accent-foreground',
+    kind: 'text',
+    on: ['sidebar-accent'],
+    contrast: CONTRAST.text,
+    fromSeeds: strongText,
+    stock: { light: '#1f2328', dark: '#f2f4f7' },
+  },
+  {
+    name: 'sidebar-border',
+    kind: 'mark',
+    on: ['sidebar'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.09, onDark: 0.1 }),
+    stock: { light: '#e4e5e5', dark: 'oklch(1 0 0 / 10%)' },
+  },
+  {
+    name: 'sidebar-ring',
+    kind: 'mark',
+    on: ['sidebar'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: accent,
+    stock: { light: '#6e7781', dark: '#6e7681' },
+  },
+  {
+    name: 'sidebar-raised',
+    kind: 'mark',
+    on: ['sidebar'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: raisedOffSidebar({ onLight: -0.04, onDark: 0.05 }),
+    stock: { light: '#eceef0', dark: 'oklch(1 0 0 / 5%)' },
+  },
+  {
+    name: 'sidebar-raised-hover',
+    kind: 'mark',
+    on: ['sidebar'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: raisedOffSidebar({ onLight: -0.06, onDark: 0.07 }),
+    stock: { light: '#e5e8eb', dark: 'oklch(1 0 0 / 7%)' },
+  },
+  {
+    name: 'sidebar-raised-border',
+    kind: 'mark',
+    on: ['sidebar'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.11, onDark: 0.1 }),
+    stock: { light: '#e4e5e5', dark: 'oklch(1 0 0 / 10%)' },
+  },
+] as const satisfies readonly ColorRole[]

@@ -1,0 +1,13 @@
+{
+  "id": "closed_deals",
+  "label": "Closed deals",
+  "model": "monthly_revenue",
+  "sql": "coalesce(sum(closed_deals), 0)",
+  "description": "Total closed deals (won and lost) from the monthly revenue rollup.",
+  "synonyms": ["monthly closed deals"],
+  "category": "Revenue",
+  "defaultGrain": "month",
+  "defaultPeriod": "last_12_months",
+  "format": "number",
+  "unit": "deals"
+}

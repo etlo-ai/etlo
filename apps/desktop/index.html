@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Etlo</title>
+    <script src="./appearance-init.js"></script>
+    <!-- The loading screen, #boot below: here rather than in app.css so it paints before the bundle loads. The app
+         shows and hides it from then on (LoadingScreen in features/shell/loading-screen.tsx). Its colours are the
+         theme's, which appearance-init.js above has set from the copy the page kept: the frame the page is set in
+         (the sidebar's surface), which is also the window's colour (windowBackground in electron/appearance.ts),
+         so the window, this screen and the app meet without a flash. The colours written out here are the stock
+         look's, for a page that has kept no copy yet. -->
+    <style>
+      .loading-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: var(--sidebar, #f6f8fa);
+        color: var(--muted-foreground, #656d76);
+        /* The system face, not the app's Geist: Geist arrives with the bundle, and swapping to it mid-screen would
+           shift the caption. */
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        transition:
+          opacity 280ms ease-out,
+          visibility 0s;
+        -webkit-app-region: drag;
+        user-select: none;
+      }
+      .dark .loading-screen {
+        background: var(--sidebar, #0d0f12);
+        color: var(--muted-foreground, #a1a1a1);
+      }
+      :root[data-vibrancy] .loading-screen {
+        background: color-mix(in srgb, var(--sidebar, #f6f8fa) 86%, transparent);
+      }
+      :root.dark[data-vibrancy] .loading-screen {
+        background: color-mix(in srgb, var(--sidebar, #0d0f12) 88%, transparent);
+      }
+      /* A soft arrival once the window has painted its background. */
+      .loading-screen > * {
+        opacity: 0;
+        animation: loading-screen-in 320ms ease-out 280ms forwards;
+      }
+      /* Specimen 0047, asleep. Every moving part is its own element animating only transform and opacity, which
+         the compositor runs: an animation inside the SVG would run on the main thread, and freeze and then jump
+         while the app's scripts load. */
+      /* As wide as the body, so the caption centres under it; the z's float out past the right edge. */
+      .sleeper {
+        position: relative;
+        width: 112px;
+        height: 128px;
+      }
+      .sleeper > * {
+        position: absolute;
+        will-change: transform, opacity;
+      }
+      .sleeper-body {
+        left: 8px;
+        bottom: 10px;
+        width: 96px;
+        height: 88px;
+        transform-origin: 50% 100%;
+        animation: sleeper-breathe 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      .sleeper-shadow {
+        left: 20px;
+        bottom: 4px;
+        width: 72px;
+        height: 6px;
+        border-radius: 50%;
+        background: rgb(128 128 128 / 0.3);
+        animation: sleeper-shadow 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      .sleeper-z {
+        left: 84px;
+        top: 30px;
+        font:
+          700 15px/1 system-ui,
+          sans-serif;
+        color: #7a6cf0;
+        opacity: 0;
+        animation: sleeper-drift 2.7s ease-out infinite;
+      }
+      .sleeper-z:nth-of-type(2) {
+        animation-delay: 0.9s;
+      }
+      .sleeper-z:nth-of-type(3) {
+        animation-delay: 1.8s;
+      }
+      @keyframes sleeper-breathe {
+        0%,
+        100% {
+          transform: scale(1.02, 0.97);
+        }
+        50% {
+          transform: scale(0.99, 1.03);
+        }
+      }
+      @keyframes sleeper-shadow {
+        0%,
+        100% {
+          transform: scaleX(1.04);
+        }
+        50% {
+          transform: scaleX(0.96);
+        }
+      }
+      @keyframes sleeper-drift {
+        0% {
+          opacity: 0;
+          transform: translate(0, 0) scale(0.6) rotate(-8deg);
+        }
+        25% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: translate(14px, -30px) scale(1.15) rotate(8deg);
+        }
+      }
+      /* Hidden once faded, so it stops painting and is no longer a drag region over the app. */
+      .loading-screen.done {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        -webkit-app-region: no-drag;
+        transition:
+          opacity 280ms ease-out,
+          visibility 0s 280ms;
+      }
+      /* Its animations loop forever: held still while it's hidden, they don't run under the app all along. */
+      .loading-screen.done * {
+        animation-play-state: paused;
+      }
+      @keyframes loading-screen-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-screen > * {
+          animation-duration: 1ms;
+        }
+        .sleeper > * {
+          animation: none;
+        }
+        .sleeper-z {
+          opacity: 0.8;
+        }
+        .sleeper-z:nth-of-type(2) {
+          transform: translate(7px, -15px);
+        }
+        .sleeper-z:nth-of-type(3) {
+          transform: translate(14px, -30px) scale(1.15);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot" class="loading-screen" role="status">
+      <div class="sleeper" aria-hidden="true">
+        <div class="sleeper-shadow"></div>
+        <img class="sleeper-body" src="./specimen-sleeping.svg" alt="" />
+        <span class="sleeper-z">z</span>
+        <span class="sleeper-z">z</span>
+        <span class="sleeper-z">z</span>
+      </div>
+      <span>Waking up the engine…</span>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

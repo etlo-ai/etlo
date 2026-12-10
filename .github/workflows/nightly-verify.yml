@@ -1,0 +1,203 @@
+name: Nightly Verification
+
+# Deep scheduled verification on `main` (distinct from Canary/Stable desktop releases).
+# Skips idle scheduled nights when `main` has no new commits since the last passing run.
+# Runs full verification, Tier-2 30-seed chaotic DST (#84), and security/sync mutation sweep (#82).
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      run_agent_scenarios:
+        description: 'Run live LLM agent scenarios (requires ANTHROPIC_API_KEY secret)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nightly-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: '1.4.5'
+  NODE_VERSION: '24'
+
+jobs:
+  should-run:
+    name: Check for new commits on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Skip scheduled run if main has not changed since last green nightly
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last_sha="$(gh api "repos/${REPO}/actions/workflows/nightly-verify.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
+          if [ "$last_sha" = "$HEAD_SHA" ]; then
+            echo "No new commits since last green nightly ($HEAD_SHA); skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New commits detected (last=$last_sha, head=$HEAD_SHA); running nightly verification."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: Static checks & full test suite
+    needs: [should-run]
+    if: needs.should-run.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Run full check
+        run: bun run check
+      - name: Run subprocess resource-budget probes
+        run: bun run test:budgets
+
+  mutation-sweep:
+    name: Security & sync mutation sweep
+    needs: [should-run]
+    if: needs.should-run.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run full mutation sweep against baseline ratchet
+        run: bun run mutate --all --ratchet --jobs=4
+
+  dst-tier2:
+    name: Seeded DST (Tier 2, 30 seeds)
+    needs: [should-run]
+    if: needs.should-run.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run Tier-2 chaotic DST (30 seeds)
+        run: bun run test:dst --tier=chaotic --seeds=30
+
+  postgres-live:
+    name: Postgres live suite
+    needs: [should-run]
+    if: needs.should-run.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run Postgres live tests (Docker)
+        run: bun run test:postgres
+
+  electron-conformance:
+    name: Electron build & conformance
+    needs: [should-run]
+    if: needs.should-run.outputs.run == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/electron
+          key: ${{ runner.os }}-bun-electron-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-electron-${{ env.BUN_VERSION }}-
+      - name: Install dependencies (with Electron binary)
+        run: bun install --frozen-lockfile
+      - name: Build Electron main and preload bundles
+        run: bun apps/desktop/scripts/build-electron.ts
+      - name: Run Electron conformance tests
+        run: bun run test:electron
+
+  agent-scenarios:
+    name: Agent scenario evals
+    needs: [should-run]
+    if: >-
+      needs.should-run.outputs.run == 'true' && (
+        (github.event_name == 'workflow_dispatch' && inputs.run_agent_scenarios) ||
+        (github.event_name == 'schedule' && vars.ETLO_NIGHTLY_AGENT_SCENARIOS == 'true')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run scenario harness unit tests
+        run: bun run test:scenarios
+      - name: Run live agent scenarios
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "ANTHROPIC_API_KEY secret is not configured; skipping live agent scenarios."
+            exit 0
+          fi
+          bun run agent:scenarios

@@ -1,0 +1,129 @@
+{
+  "id": "sales",
+  "title": "Sales pipeline",
+  "currency": "USD",
+  "filters": [
+    { "id": "period", "label": "Period", "type": "date_range", "default": "last_90_days" },
+    {
+      "id": "owner",
+      "label": "Owner",
+      "type": "select",
+      "multiple": true,
+      "options": "select distinct owner from models.deals where owner is not null order by 1"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "intro",
+      "type": "text",
+      "markdown": "## This period\n\n{{period}}: won revenue is {{won_revenue.value}}, {{won_revenue.change}} vs {{won_revenue.comparison}}. {{pipeline_by_owner.owner: first}} holds the most open pipeline at {{pipeline_by_owner.pipeline: first}}; filter by owner to see one person's book."
+    },
+    {
+      "id": "open_pipeline",
+      "title": "Open pipeline",
+      "type": "kpi",
+      "format": "currency",
+      "compact": true,
+      "sql": "select sum(amount) as value from models.deals where not is_closed [[and {{owner: owner}}]]"
+    },
+    {
+      "id": "won_revenue",
+      "title": "Won revenue",
+      "description": "Against the previous period, with a goal of beating it by 10%.",
+      "type": "kpi",
+      "format": "currency",
+      "sql": "select coalesce(sum(amount) filter (where {{period: closed_at}}), 0) as value, coalesce(sum(amount) filter (where {{period.previous: closed_at}}), 0) as previous, round(coalesce(sum(amount) filter (where {{period.previous: closed_at}}), 0) * 1.1) as goal from models.deals where is_won and ({{period: closed_at}} or {{period.previous: closed_at}}) [[and {{owner: owner}}]]"
+    },
+    {
+      "id": "win_rate",
+      "title": "Win rate",
+      "type": "kpi",
+      "metric": "win_rate"
+    },
+    {
+      "id": "new_deals",
+      "title": "New deals",
+      "type": "kpi",
+      "metric": "new_deals"
+    },
+    {
+      "id": "revenue_heading",
+      "type": "text",
+      "markdown": "## Revenue\n\nClosed-won revenue over time, and who holds the open pipeline."
+    },
+    {
+      "id": "monthly_revenue",
+      "title": "Closed-won revenue by month",
+      "type": "area",
+      "metric": "won_revenue",
+      "grain": "month",
+      "width": "two_thirds"
+    },
+    {
+      "id": "pipeline_by_owner",
+      "title": "Open pipeline by owner",
+      "type": "bar",
+      "x": "owner",
+      "y": "pipeline",
+      "format": "currency",
+      "width": "third",
+      "sql": "select owner, sum(amount) as pipeline from models.deals where not is_closed [[and {{owner: owner}}]] group by owner order by pipeline desc"
+    },
+    {
+      "id": "new_deals_by_week",
+      "title": "New deals by week",
+      "description": "This week is still running, so its bar is hatched.",
+      "type": "bar",
+      "metric": "new_deals",
+      "grain": "week",
+      "width": "half"
+    },
+    {
+      "id": "revenue_per_closed_deal",
+      "title": "Revenue per closed deal",
+      "description": "Derived metric combining closed-won revenue with monthly closed deals.",
+      "type": "line",
+      "metric": "revenue_per_closed_deal",
+      "grain": "month",
+      "width": "half"
+    },
+    {
+      "id": "pipeline_heading",
+      "type": "text",
+      "markdown": "## Pipeline\n\nOpen deals by stage, with the ones that have not moved in a month."
+    },
+    {
+      "id": "pipeline_by_stage",
+      "title": "Open deals by stage",
+      "type": "bar",
+      "x": "stage",
+      "y": "deals",
+      "format": "number",
+      "width": "third",
+      "height": "tall",
+      "sql": "select stage, count(*) as deals from models.deals where not is_closed [[and {{owner: owner}}]] group by stage order by list_position(['appointment', 'qualified', 'proposal', 'negotiation'], stage)"
+    },
+    {
+      "id": "stalled_deals",
+      "title": "Stalled deals",
+      "description": "Open deals with no stage change for 30+ days, largest first.",
+      "type": "table",
+      "y": "amount",
+      "format": "currency",
+      "columns": {
+        "days_idle": {
+          "label": "Idle",
+          "unit": "days",
+          "rules": [
+            { "above": 90, "tone": "bad" },
+            { "above": 60, "tone": "warning" }
+          ]
+        }
+      },
+      "pageSize": 10,
+      "clock": "day",
+      "width": "two_thirds",
+      "sql": "select name as deal, company, owner, stage, amount, date_diff('day', local_time(updated_at), local_time(now())) as days_idle from models.deals where not is_closed and updated_at < now() - interval 30 day [[and {{owner: owner}}]] order by amount desc limit 40"
+    }
+  ]
+}

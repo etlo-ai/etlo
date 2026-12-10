@@ -1,0 +1,990 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "import", "jsx-a11y", "promise", "node"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "env": { "browser": true, "node": true, "es2024": true },
+  // Type-aware rules run through oxlint-tsgolint (typescript-go, i.e. TypeScript 7).
+  "options": { "typeAware": true },
+  "ignorePatterns": ["**/dist/**", "**/dist-electron/**", "**/release/**", ".etlo/**"],
+  // This repo's own rules; each one's message says what to write instead.
+  "jsPlugins": ["./tooling/oxlint-plugin/index.ts"],
+  "rules": {
+    "etlo/require-suppression-reason": "error",
+    "etlo/no-nested-ternary-branch": "error",
+    "etlo/no-sleep-in-tests": "error",
+    "etlo/function-declarations": "error",
+    "etlo/no-enum": "error",
+    "etlo/server-names-hostname": "error",
+    // Production code never imports tests, fixtures, testing harnesses, or mocks.
+    "etlo/no-test-imports-in-prod": "error",
+    // Any subdirectory with an `index.ts` entrypoint is a deep module; outside callers cross its entrypoint.
+    "etlo/no-deep-module-imports": "error",
+    "etlo/no-debug-tag": "error",
+    // Options only tests and their support set, each with why; see the overrides below. A value passed on from the
+    // caller, `false` or nothing doesn't count as setting it.
+    "etlo/set-only-in-tests": [
+      "error",
+      {
+        "names": {
+          "allowPrivateNetwork": "it lets connectors and fetches reach this machine and its network, which only a test's fixtures on 127.0.0.1 need",
+          "scripted": "it answers in place of the Claude and Codex CLIs, which only a test or the dev engine's fake sign-ins want",
+          "tuning": "it shrinks a sync's batches and commits, which only a test that wants several of them from a few rows needs",
+          "failpoints": "it injects simulated crashes at DuckDB and meta.sqlite persistence boundaries, which only crash-recovery and DST tests need"
+        }
+      }
+    ],
+    // Code carries no prose (CODING_STANDARDS.md, Comments). `external` names what may be cited as `// <Name>: …`.
+    "etlo/no-comments": [
+      "error",
+      {
+        "external": [
+          "Electron",
+          "Squirrel",
+          "Chromium",
+          "macOS",
+          "Windows",
+          "Linux",
+          "Bun",
+          "Node",
+          "JS",
+          "DuckDB",
+          "SQLite",
+          "JSONata",
+          "Python",
+          "Jinja",
+          "React",
+          "UI SDK",
+          "Vite",
+          "Tailscale",
+          "HTTP",
+          "OAuth",
+          "git",
+          "better-auth",
+          "zod",
+          "GitHub",
+          "HubSpot",
+          "Linear",
+          "Notion",
+          "Stripe",
+          "WCAG",
+          "CSS",
+          "OKLab",
+          "sRGB",
+          "Recharts",
+          "Tailwind",
+          "shadcn",
+          "Papa Parse",
+          "oxlint",
+          "ESTree",
+          "TypeScript",
+          "Claude Code",
+          "Codex",
+          "MCP",
+          "AI SDK",
+          "electron-builder",
+          "electron-updater",
+          "bonjour-service",
+          "mDNS",
+          "Apple",
+          "wrangler",
+          "Shiki",
+          "@pierre/diffs",
+          "sql-formatter",
+          "Streamdown",
+          "CodeMirror",
+          "TipTap",
+          "ProseMirror",
+          "React Query",
+          "isomorphic-git",
+          "dnd-kit",
+          "HTML",
+          "SVG",
+          "Safari",
+          "Anthropic",
+          "OpenAI",
+          "Claude Agent SDK",
+          "RFC",
+          "Cloudflare",
+          "Oracle Cloud"
+        ]
+      }
+    ],
+    // A name doesn't use a word GLOSSARY.md says to avoid (its `_Avoid_:` lines, without their parentheses).
+    // `unchecked` lists the avoided words the rule leaves out, each with the other sense the code uses it in, which a
+    // name can't show. `heldAt` holds each file that had such names when the rule came at its count, which only
+    // shrinks: the rule asks for the entry to be lowered or removed once the file has fewer.
+    "etlo/glossary-terms": [
+      "error",
+      {
+        "glossary": "GLOSSARY.md",
+        "unchecked": {
+          "account": "**Account** is itself a glossary term; the word is avoided only for a provider sign-in",
+          "appearance": "**Appearance** is itself a glossary term; the word is avoided only for a theme",
+          "assertion": "OAuth JWT bearer assertions",
+          "backend": "Tailscale's BackendState",
+          "background": "CSS's background and work done in the background",
+          "background image": "CSS's background-image",
+          "baseline": "a value compared against, as in the Codex reader",
+          "binary": "an executable file of any program, git's binary files",
+          "callback": "a function passed to be called",
+          "card": "the UI's card component and Stripe's card fields",
+          "catalog": "DuckDB's and Postgres's catalogs, and the agent's model catalog",
+          "change": "React's onChange and the glossary's own terms Project change, Agent's change and Value change",
+          "chart": "a chart widget, which the entry allows",
+          "color scheme": "CSS's color-scheme",
+          "config": "an object of settings: a connector's config, a chart's config",
+          "connection": "a database connection and its connection string",
+          "consumer": "Postgres's replication consumer",
+          "credentials": "fetch's credentials and OAuth's client credentials",
+          "current period": "Stripe's current_period fields",
+          "date range": "the date range filter type, which the entry allows",
+          "dependent": "an ordinary word in tests",
+          "details": "third-party APIs' fields (Stripe's billing_details) and detail text",
+          "diff": "a diff of files, which the entry allows",
+          "edit": "the verb, and the glossary's own term Hand edit",
+          "execution": "a tool's execution in the agent's MCP and AI SDK events",
+          "export": "TypeScript's exports and a theme's export",
+          "extension": "a file's extension and Electron's extension checks",
+          "fact": "a fact known before a run starts, which the glossary keeps",
+          "full refresh": "a declarative stream's fullRefreshReason field",
+          "group by": "grouping helpers such as groupByDay",
+          "history entry": "a saved project change's history entry, which the entry allows",
+          "hook": "React's hooks and the glossary's own term Hook",
+          "identity": "Postgres's replica identity and a code-signing identity",
+          "input": "a function's, a tool's or a form's input",
+          "integration": "Electron's nodeIntegration",
+          "interval": "a timer's interval (intervalMs)",
+          "invariant": "nouns whose singular and plural forms match (plurals.ts)",
+          "launcher": "the engine's launcher of connector processes",
+          "ledger": "the browser host's partition ledger and test fixtures",
+          "listing": "a directory's, an API's or the community's listing",
+          "login": "third-party fields (GitHub's user_login) and the CLIs' login commands",
+          "mark": "the verb and a chart's marks",
+          "mode": "a stream's sync mode and other modes",
+          "mutation": "React Query's useMutation (mutationFn)",
+          "overlap": "spans of text that overlap",
+          "parameter": "a connection string's parameters",
+          "placeholder": "HTML's placeholder and a widget SQL's placeholder, which the entry allows",
+          "plugin": "oxlint's JS plugins",
+          "preset": "the calendar's date presets",
+          "project": "**Project** is itself a glossary term; the word is avoided only for the workspace",
+          "question": "the connector process's protocol questions and the agent's questions",
+          "registry": "the engine's connector registry",
+          "replication key": "the _replication column's key",
+          "repo": "git repositories (isomorphic-git)",
+          "report": "the verb: lint's context.report, reporting an error",
+          "reset": "the verb and CSS's counter-reset",
+          "resolution": "resolving a live value",
+          "role": "**Color role** and an account's role are glossary terms",
+          "run": "the verb, a process's run and the glossary's own term Sync run",
+          "runtime": "the connector runtime and the JS runtime",
+          "save": "the verb",
+          "schema drift": "a declarative stream's schemaDrift field (keep, drop, fail, evolve)",
+          "script": "**Stream script** is itself a glossary term",
+          "series": "a chart's series, which the entry allows",
+          "session": "**Website session** and **CLI session** are glossary terms",
+          "share": "a share of a pie and sharing a port",
+          "slice": "Array's slice and a pie's slices",
+          "slot": "**Replication slot** is a glossary term, and the UI's slots and the test slot",
+          "socket": "the sockets a dial and a Unix socket path use underneath",
+          "source stream": "a stream of a source in stream health",
+          "split": "String split and a split pane",
+          "standing": "a credential's standing in a form",
+          "stream result": "a stream's result in a connector test",
+          "stylesheet": "CSS stylesheets in general",
+          "subscription": "Stripe's subscriptions and a Claude subscription",
+          "suggestion": "the chat's and a format check's suggestions",
+          "swatch": "the UI's color swatch component",
+          "sync": "a source's sync, which the entry allows, and the glossary's own term Sync run",
+          "sync event": "the engine's announcement to the views, which the entry allows",
+          "system prompt": "the Claude CLI's --system-prompt flag",
+          "theme": "**Theme** is itself a glossary term; the word is avoided only for an appearance",
+          "tile": "a vendored scene's tiles",
+          "token": "an API's or a sign-in's token, and a model's tokens",
+          "transform": "CSS's transform, Stripe's transform_quantity and TransformStream",
+          "upload": "a release's upload and Notion's upload fields",
+          "user": "the person using the app and a database's user",
+          "variable": "ESTree's VariableDeclarator and environment variables",
+          "view": "Electron's views, the UI's views and the glossary's own term Explore view",
+          "write": "the verb: a file's or a cache's write",
+          "zoom": "Electron's zoom"
+        }
+      }
+    ],
+    // A file, test files too, stays within 5,000 tokens (characters / 4), about 20,000 characters. `exempt` names the
+    // files that are data rather than code, each with why. `heldAt` holds each file that was over the budget when the
+    // rule came at its size rounded up to the next 100 tokens: it may not grow past that, its entry is lowered once it
+    // is 200 tokens under it, and removed once the file is within the budget.
+    "etlo/max-file-tokens": [
+      "error",
+      {
+        "max": 5000,
+        "exempt": {
+          "packages/connector-sdk/src/tls-authorities.ts": "certificates that scripts/tls-authorities.ts writes: data, not code to split"
+        },
+        "heldAt": {
+          "apps/desktop/electron/theme-store.test.ts": 8200,
+          "apps/desktop/src/features/dashboard/text/live-value.test.ts": 6000,
+          "apps/desktop/src/features/data/sources/source-form-reducer.test.ts": 9500,
+          "apps/desktop/src/features/theme-editor/theme-editor-reducer.test.ts": 7500,
+          "packages/connector-sdk/src/declarative/incremental.test.ts": 6400,
+          "packages/connector-sdk/src/declarative/interpreter.test.ts": 9100,
+          "packages/connector-sdk/src/declarative/partition-cursor.test.ts": 5200,
+          "packages/connector-sdk/src/declarative/script-stream.test.ts": 7900,
+          "packages/connector-sdk/src/declarative/token-exchange.test.ts": 5700,
+          "packages/connector-sdk/src/normalize.test.ts": 5300,
+          "packages/connector-sdk/src/request.test.ts": 5900,
+          "packages/engine/scripts/agent-scenarios/scenarios/connector-tasks.ts": 6700,
+          "packages/engine/src/agent/agent-connector-edits.test.ts": 6200,
+          "packages/engine/src/agent/agent-value-change-causes.test.ts": 6400,
+          "packages/engine/src/agent/agent-value-changes.test.ts": 8200,
+          "packages/engine/src/agent/agent.test.ts": 5500,
+          "packages/engine/src/agent/sign-ins/claude/cli.test.ts": 6100,
+          "packages/engine/src/agent/sign-ins/codex/cli.test.ts": 6300,
+          "packages/engine/src/agent/sign-ins/downloads.test.ts": 5600,
+          "packages/engine/src/connector-process/subprocess-launcher.test.ts": 6500,
+          "packages/engine/src/connectors/stream-scripts.test.ts": 5200,
+          "packages/engine/src/dashboards/change-causes.test.ts": 5500,
+          "packages/engine/src/dashboards/dashboards-filters.test.ts": 6400,
+          "packages/engine/src/dashboards/widgets.test.ts": 5900,
+          "packages/engine/src/http/server.test.ts": 7200,
+          "packages/engine/src/security/agent.test.ts": 10500,
+          "packages/engine/src/security/network.test.ts": 7500,
+          "packages/engine/src/security/replication-approvals.test.ts": 5400,
+          "packages/engine/src/security/runs.test.ts": 6400,
+          "packages/engine/src/security/secrets.test.ts": 8100,
+          "packages/engine/src/security/source-settings.test.ts": 7700,
+          "packages/engine/src/sources/lifecycle.test.ts": 5700,
+          "packages/engine/src/sync-control.test.ts": 6200,
+          "packages/engine/src/sync/landing-deletes.test.ts": 6600,
+          "packages/engine/src/sync/landing-keys.test.ts": 5800,
+          "packages/engine/src/sync/source-sync.test.ts": 8100,
+          "packages/engine/src/sync/stream-sync.test.ts": 9300,
+          "packages/engine/src/sync/sync-service.test.ts": 13300,
+          "packages/engine/src/sync/sync.test.ts": 8000,
+          "packages/engine/src/testing/browser-conformance.ts": 5600,
+          "packages/engine/src/testing/postgres/changes.live.test.ts": 11800,
+          "packages/engine/src/testing/postgres/replication.live.test.ts": 8800,
+          "packages/theme/src/backdrop.test.ts": 5200,
+          "packages/theme/src/resolve.test.ts": 5400
+        }
+      }
+    ],
+    // A function's cyclomatic complexity stays at 10 or under, counted as oxlint's `complexity` counts it with
+    // `variant: "modified"`: a whole `switch` counts once, so a reducer's case per event is free (CODING_STANDARDS.md,
+    // Size). Off in tests, below. `heldAt` holds each file that had functions over it when the rule came at their
+    // number, which only shrinks: the rule asks for the entry to be lowered or removed once the file has fewer.
+    "etlo/max-complexity": [
+      "error",
+      {
+        "max": 10,
+        "heldAt": {
+          "apps/desktop/electron/tailscale.ts": 1,
+          "apps/desktop/public/appearance-init.js": 1,
+          "apps/desktop/scripts/release.ts": 1,
+          "apps/desktop/src/App.tsx": 2,
+          "apps/desktop/src/features/chat/added-source-card.tsx": 1,
+          "apps/desktop/src/features/chat/added-source.ts": 1,
+          "apps/desktop/src/features/chat/chat-context-card.tsx": 1,
+          "apps/desktop/src/features/chat/chat-panel.tsx": 2,
+          "apps/desktop/src/features/chat/chat-threads-reducer.ts": 1,
+          "apps/desktop/src/features/chat/site-step-title.ts": 1,
+          "apps/desktop/src/features/chat/theme-card-reducer.ts": 1,
+          "apps/desktop/src/features/chat/theme-card.tsx": 1,
+          "apps/desktop/src/features/chat/theme-keep.ts": 1,
+          "apps/desktop/src/features/connectors/compact-settings.ts": 1,
+          "apps/desktop/src/features/connectors/connectors-view.tsx": 1,
+          "apps/desktop/src/features/connectors/option-picker.tsx": 1,
+          "apps/desktop/src/features/dashboard-editor/dashboard-editor.tsx": 1,
+          "apps/desktop/src/features/dashboard-editor/draft/use-dashboard-editor.ts": 1,
+          "apps/desktop/src/features/dashboard-editor/settings/display-section.tsx": 1,
+          "apps/desktop/src/features/dashboard-editor/settings/number-controls.tsx": 1,
+          "apps/desktop/src/features/dashboard-editor/settings/query-settings.tsx": 1,
+          "apps/desktop/src/features/dashboard-editor/table/table-columns-section.tsx": 1,
+          "apps/desktop/src/features/dashboard-editor/table/table-rows-section.tsx": 1,
+          "apps/desktop/src/features/dashboard/dashboard-view.tsx": 1,
+          "apps/desktop/src/features/dashboard/resize-handles.tsx": 1,
+          "apps/desktop/src/features/dashboard/widgets/kpi-widget.tsx": 1,
+          "apps/desktop/src/features/dashboard/widgets/print-style.ts": 1,
+          "apps/desktop/src/features/dashboard/widgets/table-widget.tsx": 1,
+          "apps/desktop/src/features/dashboard/widgets/widget-charts.tsx": 1,
+          "apps/desktop/src/features/dashboard/widgets/widget.tsx": 1,
+          "apps/desktop/src/features/data/database/replication-statements.tsx": 1,
+          "apps/desktop/src/features/data/sources/source-card.tsx": 1,
+          "apps/desktop/src/features/data/sources/source-notes.tsx": 1,
+          "apps/desktop/src/features/data/sql/results-pane.tsx": 1,
+          "apps/desktop/src/features/data/tables/table-view.tsx": 1,
+          "apps/desktop/src/features/history/history-view.tsx": 1,
+          "apps/desktop/src/features/settings/agent-section.tsx": 1,
+          "apps/desktop/src/features/settings/remote-engine-list.ts": 1,
+          "apps/desktop/src/features/shell/user-menu.tsx": 1,
+          "apps/desktop/src/features/theme-editor/find-color-page.ts": 1,
+          "apps/desktop/src/hooks/use-engine-events.ts": 1,
+          "apps/desktop/src/hooks/use-sync-progress.ts": 1,
+          "apps/desktop/src/lib/code-tokens.ts": 1,
+          "apps/desktop/src/lib/engine.ts": 1,
+          "apps/desktop/src/lib/theme-css.ts": 1,
+          "apps/desktop/src/lib/use-appearance.ts": 1,
+          "packages/calendar/src/period.ts": 1,
+          "packages/connector-sdk/src/community/formats.ts": 1,
+          "packages/connector-sdk/src/decimals.ts": 1,
+          "packages/connector-sdk/src/declarative/expressions.ts": 1,
+          "packages/connector-sdk/src/declarative/hosts.ts": 1,
+          "packages/connector-sdk/src/declarative/large-integers.ts": 1,
+          "packages/connector-sdk/src/declarative/page-records.ts": 1,
+          "packages/connector-sdk/src/declarative/partition-cursor.ts": 1,
+          "packages/connector-sdk/src/declarative/record-mapper.ts": 1,
+          "packages/connector-sdk/src/declarative/stream-script-read.ts": 1,
+          "packages/connector-sdk/src/declarative/stream-script.ts": 1,
+          "packages/connector-sdk/src/page-inspection.ts": 1,
+          "packages/connector-sdk/src/testing.ts": 1,
+          "packages/connectors/src/csv.ts": 1,
+          "packages/connectors/src/demo.ts": 1,
+          "packages/connectors/src/postgres/snapshot.ts": 1,
+          "packages/engine/scripts/agent-scenarios/scenarios/connector-tasks.ts": 1,
+          "packages/engine/scripts/agent-scenarios/scenarios/fake-api.ts": 1,
+          "packages/engine/src/agent/providers.ts": 1,
+          "packages/engine/src/agent/sign-ins/claude/reader.ts": 1,
+          "packages/engine/src/agent/sign-ins/codex/cli.ts": 1,
+          "packages/engine/src/agent/sign-ins/codex/fake.ts": 1,
+          "packages/engine/src/agent/sign-ins/codex/reader.ts": 1,
+          "packages/engine/src/agent/turns.ts": 1,
+          "packages/engine/src/connector-side/ssh-tunnel.ts": 1,
+          "packages/engine/src/db/duckdb.ts": 1,
+          "packages/engine/src/db/revisions.ts": 1,
+          "packages/engine/src/shared/net.ts": 1,
+          "packages/engine/src/stall-fixtures.ts": 1,
+          "packages/engine/src/startup/engine-process.ts": 1,
+          "packages/engine/src/sync/plan.ts": 1,
+          "packages/engine/src/sync/source-state.ts": 1,
+          "packages/engine/src/sync/source-sync.ts": 1,
+          "packages/engine/src/sync/stream-health.ts": 1,
+          "packages/engine/src/sync/stream-sync.ts": 1,
+          "packages/engine/src/sync/trace.ts": 1,
+          "packages/engine/src/testing/postgres/server.ts": 1,
+          "packages/engine/src/workspace/history.ts": 1,
+          "packages/live-value/src/live-value-state.ts": 1,
+          "packages/theme/src/backdrop.ts": 1,
+          "packages/theme/src/built-in/scenes/departure-board.ts": 1,
+          "packages/theme/src/built-in/scenes/halftone-dawn.ts": 1,
+          "packages/theme/src/color.ts": 1,
+          "packages/theme/src/computed.ts": 1,
+          "packages/theme/src/theme-file.ts": 1,
+          "packages/theme/src/theme.ts": 1,
+          "scripts/test-rerun.ts": 1
+        }
+      }
+    ],
+    // Double casts (`as unknown as T`) and `as never` bypass the type checker; narrow with a guard, fix the types,
+    // or isolate one edge helper with a suppression explaining the untyped third-party boundary.
+    "etlo/no-double-cast": "error",
+    // Non-null assertions (`!`) are disallowed in production code to encourage narrowing and discriminated unions.
+    "typescript/no-non-null-assertion": "error",
+    "eslint/no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }
+    ],
+    "typescript/require-array-sort-compare": ["error", { "ignoreStringArrays": true }],
+    // One-line `if (x) return y` stays; a body on its own line gets braces; no mixing braced/unbraced in one chain.
+    "eslint/curly": ["error", "multi-line", "consistent"],
+    // Render props and DayPicker's `components` are props, not components defined during render.
+    "react/no-unstable-nested-components": ["warn", { "allowAsProps": true }],
+    // Ratchets: the code already obeys these, and they keep it that way.
+    "eslint/no-unneeded-ternary": "error",
+    "eslint/no-new": "error",
+    "unicorn/no-useless-spread": "error",
+    "typescript/no-extraneous-class": "error",
+    "import/no-cycle": "error",
+    // A TypeScript suppression says why too, as etlo/require-suppression-reason asks of a lint one.
+    "typescript/ban-ts-comment": [
+      "error",
+      { "ts-expect-error": "allow-with-description", "ts-ignore": "allow-with-description" }
+    ],
+    // A switch over a union names every member as a `case`, the ones that share a branch too. A `default` doesn't
+    // count: it would also take the member added next month, without anyone deciding it should. Keep one, beside
+    // the named cases, only where a value the types can't see arrives: a file read as it is, stored state, a
+    // reply from an engine of another version.
+    "typescript/switch-exhaustiveness-check": "error",
+    // A thrown string or object has no stack and fails `instanceof Error`.
+    "typescript/only-throw-error": "error",
+    // Nothing awaits or catches an async function handed to a slot that expects a void callback.
+    "typescript/no-misused-promises": "error",
+    // `unknown` and narrow, or a named type; a third-party `any` is cast once at the edge. Off in tests, below.
+    "typescript/no-explicit-any": "error",
+    // The React Compiler's assumptions: a render reads its inputs, never writes them, and defines no component,
+    // and no component uses syntax or suppressions that make the compiler silently skip optimizing it.
+    "react/purity": "error",
+    "react/immutability": "error",
+    "react/static-components": "error",
+    "react/todo": "error",
+    "react/unsupported-syntax": "error",
+    "react/syntax": "error",
+    "react/invariant": "error",
+    "react/rule-suppression": "error",
+
+    // The automatic JSX runtime needs no React import.
+    "react/react-in-jsx-scope": "off",
+    // The app builds with the React Compiler; `react/refs` (on by default) flags ref reads/writes during render,
+    // which make the compiler skip the whole component.
+    // An effect only bridges to the outside world: it sets no state and decides nothing (CODING_STANDARDS.md,
+    // Front-end state). This rule catches a set made directly in an effect's body; etlo/no-setter-in-effect,
+    // above, also catches one in a callback the effect registers or in a function of the file it names.
+    "react/set-state-in-effect": "error",
+    // Duplicates of react-hooks/exhaustive-deps, which stays on.
+    "react/exhaustive-effect-dependencies": "off",
+    "react/memo-dependencies": "off",
+    // shadcn/UI SDK use ARIA roles on divs by design; the suggested native tags don't fit.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // Popovers and dialogs focus their first field on purpose.
+    "jsx-a11y/no-autofocus": "off",
+    // Shadowing is idiomatic here (narrowed copies, callback params); flagged mostly intentional cases.
+    "eslint/no-shadow": "off",
+    // Matches DuckDB names like `_vb_errors`.
+    "eslint/no-underscore-dangle": "off",
+    // Can't see loop conditions changed by awaits or callbacks (stream readers, abort signals).
+    "eslint/no-unmodified-loop-condition": "off",
+    // Local helper closures are kept next to their only use on purpose.
+    "unicorn/consistent-function-scoping": "off",
+    // Every flagged sort()/reverse() is on a fresh array; toSorted() would be churn only.
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // isomorphic-git's documented usage is the default import (`git.commit`).
+    "import/no-named-as-default-member": "off",
+    // CSS side-effect imports.
+    "import/no-unassigned-import": "off",
+    // Fire-and-forget `.then` callbacks that update state needn't return.
+    "promise/always-return": "off",
+    // bun-types declares expect().rejects/resolves matchers as void, so every `await expect(...).rejects` is flagged.
+    "typescript/await-thenable": "off",
+    // String() and templates over `unknown` JSON/YAML values are deliberate throughout.
+    "typescript/no-base-to-string": "off",
+    "typescript/restrict-template-expressions": "off",
+    // Defensive String() on values cast from untrusted manifests/config.
+    "typescript/no-unnecessary-type-conversion": "off",
+    // Assertions narrow parsed JSON on purpose; `no-unnecessary-type-assertion` also misreads sibling
+    // `tsconfig.test.json` files (`noUncheckedIndexedAccess`) and generic `createStore({ ... } as Union)` inference.
+    // Double casts (`as unknown as T`) and `as never` stay banned by `etlo/no-double-cast` above.
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    // Flags Electron's static factories and callback params (Menu.buildFromTemplate, BrowserWindow.fromWebContents, BaseWindow) as not constructed via `new`.
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    // useEffect returns a cleanup on some paths only.
+    "typescript/consistent-return": "off"
+  },
+  "overrides": [
+    {
+      // The stock `cn` reads the app's own text sizes (`text-ui`, `text-read`) as colours and drops them beside a
+      // text colour; `~/lib/cn` registers them.
+      "files": ["apps/desktop/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "cn",
+                "message": "Import cn from '~/lib/cn', which knows the text-ui and text-read sizes."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Feature and shared component code composes the design system instead of rebuilding its parts or bypassing
+      // components/ui for raw @ui-sdk primitives; components/ui defines them.
+      "files": ["apps/desktop/src/features/**", "apps/desktop/src/components/**"],
+      "rules": {
+        "etlo/ui-components": "error",
+        "etlo/no-ui-sdk-outside-primitives": "error",
+        "etlo/etlo-icons": "error"
+      }
+    },
+    {
+      // Vendored and custom UI primitives in components/ui/ own @ui-sdk imports and define the design system;
+      // dev-proof-bridge wires @ui-sdk/react/agent and @ui-sdk/core/testing for dev proofing.
+      "files": [
+        "apps/desktop/src/components/ui/**",
+        "apps/desktop/src/features/shell/dev-proof-bridge.ts",
+        "apps/desktop/src/**/*.test.tsx"
+      ],
+      "rules": {
+        "etlo/ui-components": "off",
+        "etlo/no-ui-sdk-outside-primitives": "off"
+      }
+    },
+    {
+      // A test reads deep into parsed JSON to assert on it; `any` there weakens only the file's own checks.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "typescript/no-explicit-any": "off" }
+    },
+    {
+      // Tests and their support, which open engines and fetches against fixtures on 127.0.0.1. Outside tests, only
+      // `bun run agent:scenarios` imports the support; its own files keep the rule (below).
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "packages/engine/src/testing/**",
+        "packages/engine/src/agent/agent-fixtures.ts",
+        "packages/engine/src/agent/agent-connector-budget-fixtures.ts",
+        "packages/engine/src/agent/sign-ins/provider-sign-ins-fixtures.ts",
+        "packages/engine/src/browser/browser-fixtures.ts",
+        "packages/engine/src/sync/crash-fixtures.ts",
+        "packages/engine/src/stall-fixtures.ts"
+      ],
+      "rules": { "etlo/set-only-in-tests": "off" }
+    },
+    {
+      // The dev engine's `--fake-sign-ins` script the CLIs for the app it serves; the other names stay refused there.
+      "files": ["packages/engine/scripts/dev-engine.ts"],
+      "rules": {
+        "etlo/set-only-in-tests": [
+          "error",
+          {
+            "names": {
+              "allowPrivateNetwork": "it lets connectors and fetches reach this machine and its network, which only a test's fixtures on 127.0.0.1 need",
+              "tuning": "it shrinks a sync's batches and commits, which only a test that wants several of them from a few rows needs",
+              "failpoints": "it injects simulated crashes at DuckDB and meta.sqlite persistence boundaries, which only crash-recovery and DST tests need"
+            }
+          }
+        ]
+      }
+    },
+    {
+      // `bun run agent:scenarios` opens engines against fake APIs on 127.0.0.1, as a test does. allowPrivateNetwork
+      // lets a connector the model writes reach any private or LAN address its hosts declare, during its tests and
+      // syncs, not only the fake API; that is accepted because the scenario text and the fake APIs are the only
+      // things steering the model. The other names stay refused there, since its point is the real CLIs and syncs.
+      "files": ["packages/engine/scripts/agent-scenarios/run-scenario.ts"],
+      "rules": {
+        "etlo/set-only-in-tests": [
+          "error",
+          {
+            "names": {
+              "scripted": "it answers in place of the Claude and Codex CLIs, which only a test or the dev engine's fake sign-ins want",
+              "tuning": "it shrinks a sync's batches and commits, which only a test that wants several of them from a few rows needs",
+              "failpoints": "it injects simulated crashes at DuckDB and meta.sqlite persistence boundaries, which only crash-recovery and DST tests need"
+            }
+          }
+        ]
+      }
+    },
+    {
+      // An Engine method that returns a promise is `async`, so a refused permission (`assertPermission`) reaches
+      // its caller as a rejection, never as a throw before the promise exists.
+      "files": [
+        "packages/engine/src/engine.ts",
+        "packages/engine/src/engine-agent.ts",
+        "packages/engine/src/engine-connectors.ts",
+        "packages/engine/src/engine-sync.ts",
+        "packages/engine/src/engine-project.ts"
+      ],
+      "rules": {
+        "typescript/promise-function-async": [
+          "error",
+          {
+            "checkMethodDeclarations": true,
+            "checkArrowFunctions": false,
+            "checkFunctionDeclarations": false,
+            "checkFunctionExpressions": false
+          }
+        ]
+      }
+    },
+    {
+      // Built-in connectors reach a host only through the runtime's dial and fetch (ADR 0022).
+      "files": ["packages/connectors/src/**"],
+      "rules": { "etlo/connector-dials": "error" }
+    },
+    {
+      // Engine, connectors, packages, and renderer code never log directly to console (secrets pass through `redact`
+      // via the engine logger; renderer diagnostics stay explicit).
+      "files": ["packages/*/src/**", "apps/desktop/src/**", "apps/desktop/shared/**"],
+      "rules": { "no-console": "error" }
+    },
+    {
+      // CLI entry points print startup/proxy errors directly; tests may log freely.
+      "files": [
+        "packages/engine/src/startup/engine-process.ts",
+        "packages/engine/src/startup/mcp-proxy.ts",
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ],
+      "rules": { "no-console": "off" }
+    },
+    {
+      // A test's branches are its cases' setup, and the test names what it shows.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "etlo/max-complexity": "off" }
+    },
+    {
+      // Fake connector `read` generators in tests and test support fail, exit, or wait without yielding a page.
+      "files": ["**/*.test.ts", "packages/engine/src/testing/**"],
+      "rules": { "require-yield": "off" }
+    },
+    {
+      // Vendored scenes, kept close to their source with its comments and its unbraced ifs: see the folder's README.md.
+      "files": ["packages/theme/src/built-in/scenes/**"],
+      "rules": { "etlo/no-comments": "off", "curly": "off" }
+    },
+    {
+      // "Departure Board" is a split-flap train board theme, not a Dashboard.
+      "files": [
+        "packages/theme/src/built-in/departure-board.ts",
+        "packages/theme/src/built-in/scenes/departure-board.ts"
+      ],
+      "rules": { "etlo/glossary-terms": "off" }
+    },
+    {
+      // A component holds no state or effects (docs/frontend-state.md; ADR 0024): no `useState`, `useReducer`,
+      // `useEffect` or `useLayoutEffect` anywhere in the app outside the exemptions below. `heldAt` holds the
+      // remaining legacy `useLayoutEffect` call sites so no new ones slip in. Only `~/lib/keymap` owns page-level
+      // keyboard listeners.
+      "files": ["apps/desktop/src/**"],
+      "rules": {
+        "etlo/no-manual-memo": "error",
+        "etlo/no-setter-in-effect": "error",
+        "etlo/no-setter-in-render": "error",
+        "etlo/no-component-state": [
+          "error",
+          {
+            "heldAt": {
+              "apps/desktop/src/components/code-editor.tsx": 1,
+              "apps/desktop/src/features/chat/chat-threads.ts": 2,
+              "apps/desktop/src/features/dashboard/text/text-editor.ts": 2,
+              "apps/desktop/src/features/dashboard/widgets/chart-animation.tsx": 1
+            }
+          }
+        ],
+        "etlo/keymap-owner": "error",
+        "etlo/type-scale": "error",
+        // Values and elements apps/desktop/DESIGN.md fixes: the spacing ladder, no opacity on a neutral role (the
+        // primitives in `components/ui` own those fills), sentence case, the chrome type sizes and weights, durations,
+        // no native `title=` tooltip, and no raw `<button>` or heading in a feature. `heldAt` holds each file that had
+        // findings when the rule came at their count, which only shrinks: region buttons in widgets and the lineage
+        // map, `title=` on grid cells and menu items, wide-tracked chart value labels, the pie total and the
+        // dashboard text block's prose scale.
+        "etlo/design-values": [
+          "error",
+          {
+            "heldAt": {
+              "apps/desktop/src/components/data-grid/index.tsx": 2,
+              "apps/desktop/src/features/chat/turn-changes-card.tsx": 1,
+              "apps/desktop/src/features/dashboard/dashboard-document.tsx": 1,
+              "apps/desktop/src/features/dashboard/drill/drill-popover.tsx": 2,
+              "apps/desktop/src/features/dashboard/drill/rows-behind-items.tsx": 1,
+              "apps/desktop/src/features/dashboard/text/text-typography.ts": 3,
+              "apps/desktop/src/features/dashboard/widgets/cohort-widget.tsx": 1,
+              "apps/desktop/src/features/dashboard/widgets/dense-bars.tsx": 1,
+              "apps/desktop/src/features/dashboard/widgets/dense-lines.tsx": 1,
+              "apps/desktop/src/features/dashboard/widgets/funnel-widget.tsx": 2,
+              "apps/desktop/src/features/dashboard/widgets/kpi-point.tsx": 3,
+              "apps/desktop/src/features/dashboard/widgets/kpi-widget.tsx": 1,
+              "apps/desktop/src/features/dashboard/widgets/pie-widget.tsx": 1,
+              "apps/desktop/src/features/data/tables/lineage-flow-nodes.tsx": 2,
+              "apps/desktop/src/features/metrics/metric-cards.tsx": 1,
+              "apps/desktop/src/features/metrics/metric-map.tsx": 1
+            }
+          }
+        ],
+        "etlo/query-keys-registry": "error",
+        "etlo/no-raw-fetch-in-ui": "error"
+      }
+    },
+    {
+      // `query-keys.ts` is the single registry of React Query keys; tests may construct inline keys.
+      "files": [
+        "apps/desktop/src/lib/query-keys.ts",
+        "apps/desktop/src/**/*.test.ts",
+        "apps/desktop/src/**/*.test.tsx"
+      ],
+      "rules": { "etlo/query-keys-registry": "off" }
+    },
+    {
+      // `~/lib/engine` and `~/lib/dashboard-stream-client` own HTTP transport to the engine; tests may fetch fakes.
+      "files": [
+        "apps/desktop/src/lib/engine.ts",
+        "apps/desktop/src/lib/dashboard-stream-client.ts",
+        "apps/desktop/src/**/*.test.ts",
+        "apps/desktop/src/**/*.test.tsx"
+      ],
+      "rules": { "etlo/no-raw-fetch-in-ui": "off" }
+    },
+    {
+      // Stores and reducers are plain TypeScript modules with no React imports (docs/frontend-state.md).
+      "files": ["apps/desktop/src/**/*-store.ts", "apps/desktop/src/**/*-reducer.ts"],
+      "rules": {
+        "etlo/no-react-in-stores": "error"
+      }
+    },
+    {
+      // `effect-store.ts` is the React adapter itself.
+      "files": ["apps/desktop/src/lib/effect-store.ts"],
+      "rules": { "etlo/no-react-in-stores": "off" }
+    },
+    {
+      // Shared packages never depend on Electron (keep Electron integration in `apps/desktop/electron/`).
+      "files": ["packages/**"],
+      "rules": {
+        "etlo/no-electron-in-packages": "error"
+      }
+    },
+    {
+      // Tests share workers (`--no-isolate`) and run against real DuckDB: ban `mock.module` and `jest.mock`.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "etlo/no-mock-module-in-tests": "error",
+        "etlo/no-debug-tag": "off"
+      }
+    },
+    {
+      // Engine tests opening a workspace or server must clean up via `afterEach(cleanup)` / `onCleanup`.
+      "files": ["packages/engine/src/**/*.test.ts"],
+      "rules": {
+        "etlo/test-cleanup": "error"
+      }
+    },
+    {
+      // Lint plugin rule tests may mention `[DEBUG-...]`.
+      "files": ["tooling/oxlint-plugin/**"],
+      "rules": {
+        "etlo/no-debug-tag": "off"
+      }
+    },
+    {
+      // `~/lib/keymap` is the single owner of page-level keyboard listeners; vendored shadcn components and tests
+      // stay exempt.
+      "files": [
+        "apps/desktop/src/lib/keymap.ts",
+        "apps/desktop/src/components/ui/**",
+        "apps/desktop/src/**/*.test.ts",
+        "apps/desktop/src/**/*.test.tsx"
+      ],
+      "rules": { "etlo/keymap-owner": "off" }
+    },
+    {
+      // The design system, tests, and the explicit list of low-level React/store bridge primitives are exempt.
+      "files": [
+        "apps/desktop/src/components/ui/**",
+        "apps/desktop/src/lib/effect-store.ts",
+        "apps/desktop/src/lib/keymap.ts",
+        "apps/desktop/src/lib/use-appearance.ts",
+        "apps/desktop/src/hooks/use-debounced-value.ts",
+        "apps/desktop/src/hooks/use-delayed-flag.ts",
+        "apps/desktop/src/hooks/use-element-width.ts",
+        "apps/desktop/src/hooks/use-engine-events.ts",
+        "apps/desktop/src/hooks/use-highlighted-code.ts",
+        "apps/desktop/src/hooks/use-latest-reader.ts",
+        "apps/desktop/src/hooks/use-workspace-tabs.ts",
+        "apps/desktop/src/**/*.test.ts",
+        "apps/desktop/src/**/*.test.tsx"
+      ],
+      "rules": { "etlo/no-component-state": "off" }
+    },
+    {
+      // Vendored shadcn components: upstream patterns (generic <label>, click-to-focus addon, scrollable tabIndex region,
+      // manual memoization, file size, and chart/sidebar helper complexity).
+      "files": ["apps/desktop/src/components/ui/**"],
+      "rules": {
+        "etlo/max-file-tokens": "off",
+        "etlo/max-complexity": "off",
+        "etlo/no-manual-memo": "off",
+        "etlo/function-declarations": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "jsx-a11y/no-noninteractive-tabindex": "off"
+      }
+    },
+    {
+      // Features route timers and DOM observers through `~/lib/browser` (or `~/hooks/`) so stores accept injectable
+      // dependencies and tests don't monkey-patch globals.
+      "files": ["apps/desktop/src/features/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "setTimeout",
+            "message": "Use `scheduleTimeout` from `~/lib/browser` (or `useDelayedFlag`/`useDebouncedValue` in `~/hooks/`) and inject it into stores for tests."
+          },
+          {
+            "name": "clearTimeout",
+            "message": "Use the cancel handle returned by `scheduleTimeout` from `~/lib/browser`."
+          },
+          {
+            "name": "setInterval",
+            "message": "Use `scheduleTimeout` from `~/lib/browser` or a shared hook in `~/hooks/` and inject it into stores for tests."
+          },
+          {
+            "name": "clearInterval",
+            "message": "Use the cancel handle returned by a timer helper from `~/lib/browser` or `~/hooks/`."
+          },
+          {
+            "name": "ResizeObserver",
+            "message": "Use `observeResize` or `createResizeHub` from `~/lib/browser` (or `useElementWidth`/`useElementSize` in `~/hooks/`) and inject it into stores for tests."
+          },
+          {
+            "name": "IntersectionObserver",
+            "message": "Use `observeIntersection` from `~/lib/browser` and inject it into stores for tests."
+          }
+        ]
+      }
+    },
+    {
+      // Reducers are deterministic: pass time, randomness, timers, or DOM measurements in through events.
+      // Placed after `apps/desktop/src/features/**` so both timer/observer and determinism restrictions apply.
+      "files": ["apps/desktop/src/**/*-reducer.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "setTimeout",
+            "message": "Reducers are deterministic: schedule timers in effects, not in reducers."
+          },
+          {
+            "name": "clearTimeout",
+            "message": "Reducers are deterministic: cancel timers in effects, not in reducers."
+          },
+          {
+            "name": "setInterval",
+            "message": "Reducers are deterministic: schedule timers in effects, not in reducers."
+          },
+          {
+            "name": "clearInterval",
+            "message": "Reducers are deterministic: cancel timers in effects, not in reducers."
+          },
+          {
+            "name": "ResizeObserver",
+            "message": "Reducers are deterministic: pass measurements in through events."
+          },
+          {
+            "name": "IntersectionObserver",
+            "message": "Reducers are deterministic: pass visibility in through events."
+          },
+          { "name": "Date", "message": "Reducers are deterministic: pass timestamps in through events." },
+          {
+            "name": "window",
+            "message": "Reducers are deterministic: pass browser values in through events."
+          },
+          { "name": "document", "message": "Reducers are deterministic: pass DOM values in through events." },
+          {
+            "name": "performance",
+            "message": "Reducers are deterministic: pass timestamps in through events."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Reducers are deterministic: pass random values or IDs in through events."
+          }
+        ]
+      }
+    },
+    {
+      // Tests in features may use timers and observers freely.
+      "files": ["apps/desktop/src/features/**/*.test.ts", "apps/desktop/src/features/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    },
+    {
+      // Tests, test fixtures, mocks, and vendored UI/scenes may use `!` and double-cast assertions freely.
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/testing/**",
+        "**/*-fixtures.ts",
+        "**/fixtures.ts",
+        "**/fakes.ts",
+        "**/mock.ts",
+        "apps/desktop/src/components/ui/**",
+        "packages/theme/src/built-in/scenes/**"
+      ],
+      "rules": {
+        "typescript/no-non-null-assertion": "off",
+        "etlo/no-double-cast": "off"
+      }
+    },
+    {
+      // Browser UI code imports only types from @etlo/engine and apps/desktop/electron, and never imports Node,
+      // Electron, or DuckDB at runtime.
+      "files": ["apps/desktop/src/**"],
+      "rules": {
+        "etlo/desktop-engine-types-only": "error",
+        "etlo/desktop-electron-types-only": "error",
+        "etlo/no-server-imports-in-browser": "error"
+      }
+    },
+    {
+      // Desktop unit tests run under Bun and may import Node APIs or runtime helpers directly.
+      "files": ["apps/desktop/src/**/*.test.ts", "apps/desktop/src/**/*.test.tsx"],
+      "rules": {
+        "etlo/desktop-engine-types-only": "off",
+        "etlo/desktop-electron-types-only": "off",
+        "etlo/no-server-imports-in-browser": "off",
+        "etlo/engine-client-test-reset": "error"
+      }
+    },
+    {
+      // Electron main/preload never imports renderer runtime code or React; shared pure logic lives in desktop/shared.
+      "files": ["apps/desktop/electron/**"],
+      "rules": {
+        "etlo/no-renderer-imports-in-electron": "error"
+      }
+    },
+    {
+      // Runtime-agnostic desktop code shared by Electron main and the browser renderer.
+      "files": ["apps/desktop/shared/**"],
+      "rules": {
+        "etlo/no-runtime-imports-in-shared": "error",
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "window",
+            "message": "apps/desktop/shared/ is runtime-agnostic: pass browser values in."
+          },
+          { "name": "document", "message": "apps/desktop/shared/ is runtime-agnostic: pass DOM values in." },
+          {
+            "name": "localStorage",
+            "message": "apps/desktop/shared/ is runtime-agnostic: inject a storage interface."
+          },
+          {
+            "name": "sessionStorage",
+            "message": "apps/desktop/shared/ is runtime-agnostic: inject a storage interface."
+          },
+          {
+            "name": "navigator",
+            "message": "apps/desktop/shared/ is runtime-agnostic: pass environment info in."
+          }
+        ]
+      }
+    },
+    {
+      // Shared-module unit tests run under Bun and may import bun:test.
+      "files": ["apps/desktop/shared/**/*.test.ts"],
+      "rules": { "etlo/no-runtime-imports-in-shared": "off" }
+    },
+    {
+      // Tests, fixtures, harnesses, mocks, and scripts may import test support modules.
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/testing/**",
+        "**/*-fixtures.ts",
+        "**/fixtures.ts",
+        "**/fakes.ts",
+        "**/mock.ts",
+        "**/scripts/**"
+      ],
+      "rules": {
+        "etlo/no-test-imports-in-prod": "off"
+      }
+    }
+  ]
+}

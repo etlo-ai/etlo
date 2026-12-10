@@ -1,0 +1,5 @@
+#!/bin/bash
+# A merge that makes a commit without stopping on a conflict runs this rather than pre-commit; the merged tree is
+# new code no commit has checked, so it passes the full test suite.
+export ETLO_PRE_COMMIT_FULL=1
+exec "$(dirname "$0")/pre-commit"

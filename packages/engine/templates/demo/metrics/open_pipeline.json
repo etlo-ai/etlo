@@ -1,0 +1,15 @@
+{
+  "id": "open_pipeline",
+  "label": "Open pipeline",
+  "model": "deals",
+  "sql": "coalesce(sum(amount), 0)",
+  "rows": "not is_closed",
+  "description": "Total value of currently open deals across active pipeline stages.",
+  "synonyms": ["pipeline", "active pipeline"],
+  "category": "Pipeline",
+  "timeColumn": "created_at",
+  "defaultGrain": "month",
+  "defaultPeriod": "all_time",
+  "format": "currency",
+  "compact": true
+}

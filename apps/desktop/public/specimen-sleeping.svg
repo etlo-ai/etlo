@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="110" viewBox="0 0 120 110">
+  <!-- Specimen 0047 from the landing page, asleep. Static: the loading screen moves it with CSS (index.html). -->
+  <path d="M18 106 C6 106 2 94 9 84 C14 76 12 64 16 50 C22 24 40 8 60 8 C84 8 100 26 103 50 C105 64 105 74 111 84 C117 95 112 106 100 106 Z" fill="#a99dff" stroke="#241a66" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="84" cy="30" rx="5" ry="9" fill="#ffffff" opacity="0.55" transform="rotate(-28 84 30)"/>
+  <ellipse cx="90" cy="48" rx="2.5" ry="3.5" fill="#ffffff" opacity="0.45"/>
+  <path d="M42 52 Q60 66 78 52" fill="none" stroke="#241a66" stroke-width="3" stroke-linecap="round"/>
+  <path d="M50 60 L47 65 M60 62.5 L60 68 M70 60 L73 65" stroke="#241a66" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="40" cy="70" rx="6" ry="3" fill="#ff8fb8" opacity="0.35"/>
+  <ellipse cx="80" cy="70" rx="6" ry="3" fill="#ff8fb8" opacity="0.35"/>
+</svg>

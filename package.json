@@ -1,0 +1,79 @@
+{
+  "name": "etlo",
+  "private": true,
+  "license": "MIT",
+  "repository": "https://github.com/etlo-ai/etlo",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "//": "engine:auth keeps --file-access process on purpose: it is a local development start on the developer's own disk, not a served one. With --auth alone the engine confines connector paths to uploads/.",
+  "scripts": {
+    "dev": "bun run --cwd apps/desktop dev",
+    "prod": "bun run --cwd apps/desktop prod",
+    "package": "bun run --cwd apps/desktop package",
+    "package:release": "bun run --cwd apps/desktop package:release",
+    "release": "bun run --cwd apps/desktop release",
+    "engine": "bun packages/engine/src/startup/main.ts --workspace .etlo --port 4317 --token dev --dev --file-access process",
+    "engine:auth": "bun packages/engine/src/startup/main.ts --workspace .etlo --port 4317 --token dev --dev --file-access process --secrets-key-file .etlo-auth/secrets.key --auth --auth-insecure-cookies",
+    "web": "bun run --cwd apps/desktop web",
+    "dev:isolated": "bun scripts/dev-isolated.ts",
+    "proof": "bun scripts/proof.ts",
+    "proof:run": "bun scripts/proof.ts run",
+    "proof:walk": "bun scripts/proof.ts walk",
+    "proof:specimen": "bun scripts/proof.ts specimen",
+    "test": "bun scripts/test-slots.ts bun scripts/test.ts '--path-ignore-patterns=**/*.live.test.ts' '--path-ignore-patterns=**/*.budget.test.ts' '--path-ignore-patterns=**/agent-scenarios/**' packages apps/community apps/desktop/electron apps/desktop/scripts apps/desktop/shared apps/desktop/src tooling scripts",
+    "test:budgets": "bun test --timeout 15000 packages/connector-sdk/src/declarative/resource-budgets.budget.test.ts packages/connectors/src/postgres/replication/wal-budgets.budget.test.ts",
+    "//test": "scripts/test-slots.ts waits for the test slot every worktree shares (one run at a time; ETLO_TEST_SLOTS allows more); scripts/test.ts then runs `bun test` in parallel (using `--isolate` for apps/desktop/src so Happy DOM and SSR tests never share module-level `isBrowser` state, and `--no-isolate` for the remaining targets), once it has bundled the tests' connector entry, caps DuckDB's threads, preloads scripts/test-preload.ts (it puts the real clock and timers, the time zone and fetch back before every test and catches leaked process.env or document.body state within a file), and points TMPDIR at a folder of the run's own that it deletes in the background afterwards, so the tests leave their workspaces in place. Each says why. A test that fails in the parallel run, where load can push a timing past its limit, has its file rerun alone afterwards (scripts/test-rerun.ts): the run passes only if every such test passes there, and each is named on a line of its own, `Failed in the parallel run, passed when its file was rerun alone: <file> > <test>`. It leaves out the live suites (*.live.test.ts), which run against a real database in Docker: the commit hook runs one when the commit touches what it tests (scripts/live-suites.ts), and test:postgres runs Postgres's by hand.",
+    "test:dst": "bun packages/engine/src/testing/dst/cli.ts",
+    "test:electron": "bun test --timeout 30000 apps/desktop/conformance",
+    "test:postgres": "bun scripts/test.ts packages/engine/src/testing/postgres/",
+    "test:scenarios": "bun scripts/test.ts packages/engine/scripts/agent-scenarios/",
+    "typecheck": "bun scripts/typecheck.ts",
+    "lint": "oxlint --deny-warnings",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "fix": "oxfmt && oxlint --fix && oxfmt",
+    "knip": "knip --no-progress --treat-config-hints-as-errors",
+    "theme:names": "bun apps/desktop/scripts/published-names.ts",
+    "publish": "bun apps/community/scripts/publish.ts",
+    "unpublish": "bun apps/community/scripts/unpublish.ts",
+    "agent:scenarios": "bun packages/engine/scripts/agent-scenarios/main.ts",
+    "check": "bun run --silent check:static && bun run --silent test",
+    "check:static": "bun scripts/run-quietly.ts install:locked && bun scripts/test-slots.ts --slot=static bun scripts/run-quietly.ts typecheck lint fmt:check knip",
+    "mutate": "bun tooling/mutate/cli.ts",
+    "install:locked": "bun install --frozen-lockfile --ignore-scripts",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "docker:build": "docker build -f deploy/Dockerfile -t etlo:local .",
+    "docker:up": "docker compose -f deploy/compose.yaml up -d",
+    "docker:logs": "docker compose -f deploy/compose.yaml logs -f engine"
+  },
+  "//check:static": "The install first brings node_modules up to bun.lock: a merge that adds a dependency otherwise fails the typecheck with a missing module, not a stale install. It skips lifecycle scripts, so `prepare` doesn't rewrite the git config mid-commit; --frozen-lockfile says when package.json and bun.lock disagree. scripts/run-quietly.ts runs the checks at once and prints one line when they pass, and the whole output of each one that failed.",
+  "//engines": "oxlint runs under node and loads tooling/oxlint-plugin/index.ts, which needs node's type stripping.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "overrides": {
+    "@types/node": "24.19.4"
+  },
+  "trustedDependencies": [
+    "electron"
+  ],
+  "devDependencies": {
+    "@babel/parser": "7.29.17",
+    "@types/bun": "1.4.5",
+    "@types/estree": "^1.0.11",
+    "fast-check": "^4.11.0",
+    "knip": "^6.53.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "playwright-core": "^1.65.2",
+    "typescript": "7.0.2",
+    "z3-solver": "^5.5.0"
+  },
+  "patchedDependencies": {
+    "pg-copy-streams@7.0.0": "patches/pg-copy-streams@7.0.0.patch"
+  }
+}

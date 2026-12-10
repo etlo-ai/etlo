@@ -1,0 +1,8 @@
+{
+  "id": "demo",
+  "name": "Demo CRM",
+  "connector": "demo",
+  "config": {},
+  "deletes": "remove",
+  "schedule": { "everyMinutes": 15 }
+}

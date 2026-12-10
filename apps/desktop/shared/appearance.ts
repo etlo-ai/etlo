@@ -1,0 +1,27 @@
+export type Appearance = 'system' | 'light' | 'dark'
+
+export interface AppearanceStorage {
+  read(key: string): string | null
+  write(key: string, value: string | null): void
+}
+
+const STORAGE_KEY = 'etlo:appearance'
+const OLD_STORAGE_KEY = 'etlo:theme'
+
+export function readAppearance(storage: AppearanceStorage): Appearance {
+  const old = storage.read(OLD_STORAGE_KEY)
+  if (old !== null) {
+    storage.write(OLD_STORAGE_KEY, null)
+    if (storage.read(STORAGE_KEY) === null) storage.write(STORAGE_KEY, old)
+  }
+  const saved = storage.read(STORAGE_KEY)
+  return saved === 'light' || saved === 'dark' ? saved : 'system'
+}
+
+export function saveAppearance(storage: AppearanceStorage, appearance: Appearance) {
+  storage.write(STORAGE_KEY, appearance === 'system' ? null : appearance)
+}
+
+export function drawsDark(appearance: Appearance, systemDark: boolean) {
+  return appearance === 'dark' || (appearance === 'system' && systemDark)
+}

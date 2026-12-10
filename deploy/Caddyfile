@@ -1,0 +1,33 @@
+# Caddy in front of the engine: TLS for $DOMAIN, plain proxying for everything else. Caddy sets the
+# X-Forwarded-* headers itself and, unlike nginx, has no response timeout by default, so the only thing the long
+# routes need from it is to stop waiting for buffered output.
+#
+# DOMAIN=etlo.example.com      automatic HTTPS with a Let's Encrypt certificate (ports 80 and 443 reachable)
+# DOMAIN=http://mini.tail1234.ts.net plain HTTP on port 80, for a tailnet or LAN host without a public name;
+#                                   the engine then needs INSECURE_COOKIES=1 (see compose.yaml)
+# For a tailnet name with HTTPS, replace the site address with the name and add
+# `tls /certs/mini.tail1234.ts.net.crt /certs/mini.tail1234.ts.net.key` from `tailscale cert`, mounted read-only.
+
+{$DOMAIN} {
+	# Streams that can be silent for minutes: the event feed, an agent turn, a connector test. The engine sends
+	# keepalive comments, Caddy must forward each write as it comes instead of waiting for a full buffer.
+	@long path \
+		/api/events /api/chat /api/connectors/*/test \
+		/w/*/api/events /w/*/api/chat /w/*/api/connectors/*/test
+
+	handle @long {
+		reverse_proxy engine:4317 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy engine:4317
+	}
+
+	# Uploaded CSVs go through the API; the engine applies its own limit after this one.
+	request_body {
+		max_size 512MB
+	}
+}

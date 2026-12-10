@@ -1,0 +1,12 @@
+{
+  "name": "@etlo/community",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bunx wrangler dev",
+    "deploy": "bunx wrangler deploy"
+  },
+  "dependencies": {
+    "@etlo/connector-sdk": "workspace:*"
+  }
+}

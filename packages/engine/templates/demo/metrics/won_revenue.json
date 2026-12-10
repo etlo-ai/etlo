@@ -1,0 +1,15 @@
+{
+  "id": "won_revenue",
+  "label": "Won revenue",
+  "model": "deals",
+  "sql": "coalesce(sum(amount), 0)",
+  "rows": "is_won",
+  "description": "Total closed-won deal value recognized on close date.",
+  "synonyms": ["bookings", "closed won", "arr"],
+  "category": "Revenue",
+  "timeColumn": "closed_at",
+  "defaultGrain": "month",
+  "defaultPeriod": "last_90_days",
+  "target": 2200000,
+  "format": "currency"
+}

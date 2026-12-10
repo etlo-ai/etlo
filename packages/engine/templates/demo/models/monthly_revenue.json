@@ -1,0 +1,5 @@
+{
+  "description": "Closed-won revenue and closed deal counts aggregated by calendar month.",
+  "timeColumn": "month",
+  "notes": "Pre-aggregated to calendar months in the project timezone. Use models.deals for owner, team, industry, or country breakdowns."
+}

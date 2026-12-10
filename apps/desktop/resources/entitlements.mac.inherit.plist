@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened runtime entitlements for every executable nested in the bundle: the
+  Electron helpers and the Bun engine (electron-builder gives them all this
+  file; the app itself gets entitlements.mac.plist). V8 (Electron) and
+  JavaScriptCore (Bun) both JIT-compile into MAP_JIT memory; without this the
+  engine silently falls back to the interpreter, about 6x slower.
+
+  Library validation is off because the engine loads DuckDB's httpfs extension
+  (the warehouse encryption needs it), which DuckDB downloads at first launch
+  signed by DuckDB, not with our team ID; macOS refused it and 0.1.7 could not
+  start. DuckDB still verifies its own signature on every extension it loads
+  (allow_unsigned_extensions stays off), and the hardened runtime still
+  ignores DYLD_* variables, so nothing can be slipped in that way.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

@@ -1,0 +1,97 @@
+import type {
+  BlockDef,
+  BlockHeight,
+  BlockWidth,
+  DashboardDef,
+  TextBlockDef,
+  WidgetDef,
+  WidgetType,
+} from '../shared/types.ts'
+import { dashboardShape } from './dashboard-shape.ts'
+
+const BLOCK_WIDTHS: readonly BlockWidth[] = ['full', 'two_thirds', 'half', 'third', 'quarter']
+const BLOCK_HEIGHTS: readonly BlockHeight[] = ['short', 'medium', 'tall']
+
+const DEFAULT_SIZE: Record<WidgetType, { width: BlockWidth; height: BlockHeight }> = {
+  kpi: { width: 'quarter', height: 'short' },
+  bar: { width: 'half', height: 'medium' },
+  line: { width: 'half', height: 'medium' },
+  area: { width: 'half', height: 'medium' },
+  pie: { width: 'third', height: 'medium' },
+  table: { width: 'full', height: 'tall' },
+  pivot: { width: 'full', height: 'tall' },
+  funnel: { width: 'half', height: 'medium' },
+  waterfall: { width: 'half', height: 'medium' },
+  scatter: { width: 'half', height: 'medium' },
+  cohort: { width: 'full', height: 'tall' },
+}
+
+export type BlockInput = TextBlockDef | (Omit<WidgetDef, 'title'> & { title?: string })
+
+export interface DashboardFile extends Omit<DashboardDef, 'blocks'> {
+  blocks?: BlockInput[]
+}
+
+export interface UnreadableDashboard {
+  id: string
+  problem: string
+}
+
+export type DashboardFileRead = { dashboard: DashboardDef } | { wrong: string }
+
+const dashboardFileShape = dashboardShape.partial({ blocks: true })
+
+function fieldPath(path: PropertyKey[]) {
+  let text = ''
+  for (const key of path) {
+    if (typeof key === 'number') text += `[${key}]`
+    else text += text === '' ? String(key) : `.${String(key)}`
+  }
+  return text
+}
+
+export function readDashboardFile(text: string): DashboardFileRead {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return { wrong: 'it is not valid JSON' }
+  }
+  const shaped = dashboardFileShape.safeParse(value)
+  if (!shaped.success) {
+    const issues = shaped.error.issues.map((issue) => {
+      const field = fieldPath(issue.path)
+      return field === '' ? issue.message : `${field}: ${issue.message}`
+    })
+    return { wrong: issues.join('; ') }
+  }
+  return { dashboard: normalizeBlocks(value as typeof shaped.data) }
+}
+
+export function normalizeBlocks(file: DashboardFile): DashboardDef {
+  const { blocks = [], ...rest } = file
+  return { ...rest, blocks: blocks.map(normalizeBlock) }
+}
+
+const isWidth = (value: unknown): value is BlockWidth => BLOCK_WIDTHS.includes(value as BlockWidth)
+const isHeight = (value: unknown): value is BlockHeight => BLOCK_HEIGHTS.includes(value as BlockHeight)
+
+const defaultSize = (type: WidgetType) => DEFAULT_SIZE[type] ?? DEFAULT_SIZE.bar
+
+function normalizeBlock(block: BlockInput): BlockDef {
+  if (block.type === 'text') return normalizeTextBlock(block)
+  const { width, height, ...widget } = block
+  const fallback = defaultSize(widget.type)
+  return {
+    ...(widget.title === undefined ? { title: '' } : {}),
+    ...widget,
+    title: widget.title ?? '',
+    width: isWidth(width) ? width : fallback.width,
+    height: isHeight(height) ? height : fallback.height,
+  }
+}
+
+function normalizeTextBlock(block: TextBlockDef): TextBlockDef {
+  const { id, markdown, width } = block
+  return { id, type: 'text', markdown, width: isWidth(width) ? width : 'full' }
+}

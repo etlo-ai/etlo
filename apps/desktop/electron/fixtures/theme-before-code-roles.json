@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "workingOut": 1,
+  "id": "harbor",
+  "name": "Harbor",
+  "seeds": { "accent": "#2a6fb4", "contrast": 50 },
+  "light": {
+    "seeds": { "background": "#f4f7fb" },
+    "colors": { "foreground": "#14202e", "chart-goal": "#b4532f" }
+  },
+  "dark": {
+    "seeds": { "background": "#0f1722" },
+    "colors": { "foreground": "#e8eef6", "chart-goal": "#ff8fb8" }
+  }
+}

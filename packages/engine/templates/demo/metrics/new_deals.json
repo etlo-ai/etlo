@@ -1,0 +1,14 @@
+{
+  "id": "new_deals",
+  "label": "New deals",
+  "model": "deals",
+  "sql": "count(*)",
+  "description": "Count of newly created deals in the CRM.",
+  "synonyms": ["created deals", "deal volume"],
+  "category": "Pipeline",
+  "timeColumn": "created_at",
+  "defaultGrain": "week",
+  "defaultPeriod": "last_90_days",
+  "format": "number",
+  "unit": "deals"
+}

@@ -1,0 +1,291 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUN_VERSION: '1.4.5'
+  NODE_VERSION: '24'
+
+jobs:
+  changes:
+    name: Detect changed scopes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.filter.outputs.tests }}
+      dst: ${{ steps.filter.outputs.dst }}
+      postgres: ${{ steps.filter.outputs.postgres }}
+      electron: ${{ steps.filter.outputs.electron }}
+      docker: ${{ steps.filter.outputs.docker }}
+      mutate: ${{ steps.filter.outputs.mutate }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "tests=true" >> "$GITHUB_OUTPUT"
+            echo "dst=true" >> "$GITHUB_OUTPUT"
+            echo "postgres=true" >> "$GITHUB_OUTPUT"
+            echo "electron=true" >> "$GITHUB_OUTPUT"
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+            echo "mutate=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"
+          tests=false
+          dst=false
+          postgres=false
+          electron=false
+          docker=false
+          mutate=false
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+
+            case "$file" in
+              *.md|.agents/*|.claude/*) ;;
+              *) tests=true ;;
+            esac
+
+            case "$file" in
+              packages/engine/*|\
+              packages/connector-sdk/*|\
+              package.json|bun.lock|.github/workflows/ci.yml)
+                dst=true
+                ;;
+            esac
+
+            case "$file" in
+              packages/connectors/src/postgres/*|\
+              packages/connectors/package.json|\
+              patches/pg-copy-streams@7.0.0.patch|\
+              packages/connector-sdk/src/tls*.ts|\
+              packages/connector-sdk/src/tunnel-settings.ts|\
+              packages/connector-sdk/src/dial-stages.ts|\
+              packages/engine/src/connector-side/*|\
+              packages/engine/src/testing/ssh-bastion.ts|\
+              packages/engine/src/connector-process/subprocess-launcher.ts|\
+              packages/engine/src/testing/postgres/*|\
+              package.json|bun.lock|.github/workflows/ci.yml)
+                postgres=true
+                ;;
+            esac
+
+            case "$file" in
+              apps/desktop/electron/*|\
+              apps/desktop/shared/*|\
+              apps/desktop/conformance/*|\
+              apps/desktop/scripts/*|\
+              packages/engine/src/browser/*|\
+              packages/theme/*|\
+              package.json|bun.lock|.github/workflows/ci.yml)
+                electron=true
+                ;;
+            esac
+
+            case "$file" in
+              deploy/*|\
+              packages/*|\
+              apps/desktop/*|\
+              patches/*|\
+              package.json|bun.lock|.github/workflows/ci.yml)
+                docker=true
+                ;;
+            esac
+
+            case "$file" in
+              packages/engine/src/auth/*|\
+              packages/engine/src/http/*|\
+              packages/engine/src/mcp/*|\
+              packages/engine/src/sync/*|\
+              packages/engine/src/shared/net.ts|\
+              packages/connector-sdk/src/network.ts|\
+              packages/connector-sdk/src/redact.ts|\
+              packages/connector-sdk/src/declarative/zip-*|\
+              packages/connector-sdk/src/declarative/expression*|\
+              tooling/mutate/*)
+                mutate=true
+                ;;
+            esac
+          done <<< "$files"
+
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "dst=$dst" >> "$GITHUB_OUTPUT"
+          echo "postgres=$postgres" >> "$GITHUB_OUTPUT"
+          echo "electron=$electron" >> "$GITHUB_OUTPUT"
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+          echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
+          echo "Changed scopes: tests=$tests dst=$dst postgres=$postgres electron=$electron docker=$docker mutate=$mutate"
+
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Run static checks (install, typecheck, lint, format, knip)
+        run: bun run check:static
+
+  test:
+    name: Unit & integration tests
+    needs: [changes]
+    if: needs.changes.outputs.tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run test suite
+        run: bun run test
+      - name: Run subprocess resource-budget probes
+        run: bun run test:budgets
+
+  mutate-changed:
+    name: Diff-scoped mutation gate
+    needs: [changes, static]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.mutate == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Fetch PR base ref
+        run: git fetch --no-tags origin "${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+      - name: Run diff-scoped mutation gate
+        run: bun run mutate --changed --base="origin/${{ github.base_ref }}"
+
+  dst-tier1:
+    name: Seeded DST (Tier 1)
+    needs: [changes, static]
+    if: needs.changes.outputs.dst == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run Tier-1 adversarial DST suite
+        run: bun run test:dst
+
+  postgres-live:
+    name: Postgres live suite
+    needs: [changes, static]
+    if: needs.changes.outputs.postgres == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-${{ env.BUN_VERSION }}-
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Run Postgres live tests (Docker)
+        run: bun run test:postgres
+
+  electron-conformance:
+    name: Electron build & conformance
+    needs: [changes, static]
+    if: needs.changes.outputs.electron == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/electron
+          key: ${{ runner.os }}-bun-electron-${{ env.BUN_VERSION }}-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-electron-${{ env.BUN_VERSION }}-
+      - name: Install dependencies (with Electron binary)
+        run: bun install --frozen-lockfile
+      - name: Build Electron main and preload bundles
+        run: bun apps/desktop/scripts/build-electron.ts
+      - name: Run Electron conformance tests
+        run: bun run test:electron
+
+  docker-build:
+    name: Docker build
+    needs: [changes, static]
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

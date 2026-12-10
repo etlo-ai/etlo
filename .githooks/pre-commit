@@ -1,0 +1,60 @@
+#!/bin/bash
+# Every commit passes `bun run check:static` (install, types, lint, format, knip and community files), then tests:
+# branch commits run `bun test --changed` against the branch merge base plus any non-import scanner tests
+# (`scripts/test-scope.ts`), falling back to the full suite on manifests, configs, hooks, and test setup; merges
+# into main (`pre-merge-commit` sets ETLO_PRE_COMMIT_FULL=1) always run the full `bun run test` suite. Commits of
+# only Markdown and skill metadata skip tests. A commit that touches what a live suite tests runs that suite too
+# (`scripts/live-suites.ts`).
+export PATH="$HOME/.bun/bin:$PATH"
+
+bun run check:static || exit 1
+
+staged=()
+while IFS= read -r -d '' file; do
+  staged+=("$file")
+done < <(git diff --cached --name-only -z)
+
+for file in "${staged[@]}"; do
+  case "$file" in
+    apps/desktop/electron/*|apps/desktop/shared/*)
+      bun apps/desktop/scripts/build-electron.ts || exit 1
+      break
+      ;;
+  esac
+done
+
+# Git hands a hook GIT_DIR and GIT_INDEX_FILE for the commit; left set, a test that runs git in a repository of its
+# own would run it in this one instead (it once moved main). The test runs read files, not the index.
+# shellcheck disable=SC2046 # one variable name per word
+unset $(git rev-parse --local-env-vars)
+
+if [ "${ETLO_PRE_COMMIT_FULL:-}" = "1" ]; then
+  if [ "${#staged[@]}" -eq 0 ]; then exit 0; fi
+  scope="$(bun scripts/test-scope.ts "${staged[@]}")" || exit 1
+  [ -n "$scope" ] || exit 0
+  bun run test || exit 1
+  bun scripts/proof-gate.ts "${staged[@]}" || exit 1
+else
+  scope="$(bun scripts/test-scope.ts "${staged[@]}")" || exit 1
+  [ -n "$scope" ] || exit 0
+  mode="${scope%%$'\n'*}"
+  if [ "$mode" = "all" ]; then
+    bun run test || exit 1
+  else
+    base="$(git merge-base HEAD main 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD 2>/dev/null || true)"
+    if [ -z "$base" ]; then
+      bun run test || exit 1
+    else
+      bun scripts/test-slots.ts bun scripts/test.ts "--changed=$base" --pass-with-no-tests '--path-ignore-patterns=**/*.live.test.ts' '--path-ignore-patterns=**/agent-scenarios/**' packages apps/community apps/desktop/electron apps/desktop/scripts apps/desktop/shared apps/desktop/src tooling scripts || exit 1
+      extra=()
+      while IFS= read -r line; do
+        [ -n "$line" ] && extra+=("$line")
+      done <<< "$(printf '%s\n' "$scope" | tail -n +2)"
+      if [ "${#extra[@]}" -gt 0 ]; then
+        bun scripts/test-slots.ts bun scripts/test.ts "${extra[@]}" || exit 1
+      fi
+    fi
+  fi
+fi
+
+exec bun scripts/live-suites.ts "${staged[@]}"

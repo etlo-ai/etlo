@@ -1,0 +1,73 @@
+import { CONTRAST, type ColorRole } from '../role'
+import { dimText, line, stock } from '../seeded'
+
+export const CHART_ROLES = [
+  {
+    name: 'chart-1',
+    kind: 'mark',
+    on: ['card', 'popover'],
+    contrast: CONTRAST.mark,
+    fromSeeds: stock,
+    stock: { light: '#216ee1', dark: '#5a9cff' },
+  },
+  {
+    name: 'chart-2',
+    kind: 'mark',
+    on: ['card', 'popover'],
+    contrast: CONTRAST.mark,
+    apartFrom: ['chart-1'],
+    fromSeeds: stock,
+    stock: { light: '#02a573', dark: '#3bc896' },
+  },
+  {
+    name: 'chart-3',
+    kind: 'mark',
+    on: ['card', 'popover'],
+    contrast: CONTRAST.mark,
+    apartFrom: ['chart-2'],
+    fromSeeds: stock,
+    stock: { light: '#df7b0c', dark: '#e6ac45' },
+  },
+  {
+    name: 'chart-4',
+    kind: 'mark',
+    on: ['card', 'popover'],
+    contrast: CONTRAST.mark,
+    apartFrom: ['chart-3'],
+    fromSeeds: stock,
+    stock: { light: '#8c51d9', dark: '#b185ff' },
+  },
+  {
+    name: 'chart-5',
+    kind: 'mark',
+    on: ['card', 'popover'],
+    contrast: CONTRAST.mark,
+    apartFrom: ['chart-4'],
+    fromSeeds: stock,
+    stock: { light: '#e4405e', dark: '#ef6f8c' },
+  },
+  {
+    name: 'chart-goal',
+    kind: 'mark',
+    on: ['card'],
+    contrast: CONTRAST.mark,
+    fromSeeds: stock,
+    stock: { light: 'oklch(0.65 0.25 355)', dark: 'oklch(0.76 0.2 355)' },
+  },
+  {
+    name: 'chart-axis',
+    kind: 'text',
+    on: ['card'],
+    contrast: CONTRAST.text,
+    fromSeeds: dimText({ onLight: 0.5, onDark: 0.563 }),
+    stock: { light: '#656d76', dark: '#a0a7b2' },
+  },
+  {
+    name: 'chart-grid',
+    kind: 'mark',
+    on: ['card'],
+    contrast: CONTRAST.asPicked,
+    fromSeeds: line({ onLight: 0.045, onDark: 0.05 }),
+    stock: { light: '#e4e5e580', dark: 'oklch(1 0 0 / 5%)' },
+  },
+] as const satisfies readonly ColorRole[]

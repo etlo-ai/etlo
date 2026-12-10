@@ -1,0 +1,8 @@
+export const EXPLORING = `Explore view:
+- Metric widgets derive explore metadata automatically. For SQL widgets you write/edit, declare rows and breakdowns where applicable (leave untouched widgets as-is).
+- rows: ungrouped SELECT with filter placeholders (key columns first); sql groups/aggregates from rows. Grouped columns (grain, breakdowns, x, series) must come from rows with the same name (compute derived columns in rows).
+- breakdowns: [{ column, label? }] (<= 12 rows columns); sql uses {{breakdown}}, series names its output column, optional breakdown sets default split. Never name a filter breakdown.
+- Example, a bar widget with all three: { "rows": "select id, created_at, amount, status, plan, region, channel from models.orders where {{period: created_at}} [[and {{region: region}}]]", "sql": "select {{grain: created_at}} as bucket, {{breakdown}} as split, sum(amount) as revenue from rows group by all order by 1", "x": "bucket", "y": "revenue", "series": "split", "breakdowns": [{ "column": "plan" }, { "column": "region" }, { "column": "channel", "label": "Channel" }], "breakdown": "plan" }
+- A kpi with a change reads rows and previous_rows (or year_ago_rows): { "rows": "select id, created_at, amount, status from models.orders where {{period: created_at}}", "sql": "select (select sum(amount) from rows) as value, (select sum(amount) from previous_rows) as previous" }
+- Omit rows on multi-set and table widgets.
+- For "Why is <point> <value>?": compare to comparison/prior bucket, run_query over the widget's rows with context filters/narrowings per breakdown column, cite top 2–3 drivers with numbers, or say if data doesn't explain why.`

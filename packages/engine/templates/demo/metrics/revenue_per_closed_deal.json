@@ -1,0 +1,16 @@
+{
+  "id": "revenue_per_closed_deal",
+  "label": "Revenue per closed deal",
+  "metrics": {
+    "won": "won_revenue",
+    "closed": "closed_deals"
+  },
+  "sql": "won / nullif(closed, 0)",
+  "description": "Closed-won revenue divided by total closed deals across models.deals and models.monthly_revenue.",
+  "synonyms": ["realized deal yield", "revenue per closed"],
+  "category": "Efficiency",
+  "defaultGrain": "month",
+  "defaultPeriod": "last_12_months",
+  "target": 8000,
+  "format": "currency"
+}

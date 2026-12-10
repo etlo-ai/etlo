@@ -1,0 +1,88 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // Vendored shadcn components keep their full upstream API, used or not.
+  "ignoreIssues": { "apps/desktop/src/components/ui/**": ["exports", "types"] },
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/live-suites.ts",
+        "scripts/proof-gate.ts",
+        "scripts/stress-metrics-ui.ts",
+        "scripts/test-preload.ts",
+        "scripts/test-scope.ts",
+        "scripts/tls-authorities.ts",
+        "scripts/*.test.ts",
+        "scripts/**/*.proof.ts",
+        "tooling/mutate/preload.ts",
+        "tooling/**/*.test.ts",
+      ],
+      "project": ["scripts/**/*.ts", "tooling/**/*.ts"],
+    },
+    "apps/desktop": {
+      // index.html (→ src/main.tsx) comes from the Vite plugin; Electron's bundles and the build scripts are run by Bun.
+      // The conformance tests run under `test:electron` and bundle their *-main.ts and *-page.ts by path.
+      "entry": [
+        "electron/main.ts",
+        "electron/preload.ts",
+        "electron/**/*.test.ts",
+        "shared/**/*.test.ts",
+        "src/**/*.test.{ts,tsx}",
+        "scripts/electron-dev.ts",
+        "scripts/*.test.ts",
+        "conformance/*.test.ts",
+        "conformance/*-{main,page}.ts",
+      ],
+      // CSS is included so its @imports (tailwindcss, shadcn/tailwind.css, tw-animate-css, fonts) count as used.
+      "project": [
+        "src/**/*.{ts,tsx,css}",
+        "electron/**/*.ts",
+        "shared/**/*.ts",
+        "scripts/**/*.ts",
+        "conformance/**/*.ts",
+      ],
+      // scripts/package.ts runs it with `bunx electron-builder`.
+      "ignoreDependencies": ["electron-builder"],
+    },
+    "apps/community": {
+      // src/worker.ts is what wrangler.jsonc deploys; the publish and unpublish commands are run by Bun from the root.
+      "entry": ["src/worker.ts", "src/**/*.test.ts", "scripts/*.test.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+    },
+    "packages/engine": {
+      "entry": [
+        "scripts/auth-schema.ts",
+        "scripts/dev-engine.ts",
+        "scripts/seed-demo-workspace.ts",
+        "scripts/stress-metrics-backend.ts",
+        "scripts/**/*.test.ts",
+        "src/startup/connector-main.ts",
+        "src/**/*.test.ts",
+      ],
+      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+    },
+    "packages/connector-sdk": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"],
+    },
+    "packages/theme": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"],
+    },
+    "packages/calendar": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"],
+    },
+    "packages/charts": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"],
+    },
+    "packages/live-value": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.ts"],
+    },
+    "packages/connectors": {
+      "entry": ["src/**/*.test.ts", "scripts/record-replication-fixtures.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+    },
+  },
+}

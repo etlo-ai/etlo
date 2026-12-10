@@ -1,0 +1,1089 @@
+@import "@ui-sdk/core/layer.css";
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "./fonts/fonts.css";
+
+/* Streamdown ships Tailwind classes for rendered markdown. */
+@source "../../node_modules/streamdown/dist/*.js";
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  html {
+    outline: none !important;
+  }
+  /* Every border is the hairline unless it says otherwise. An outline is the ring's color: a control draws its own
+     focus ring (FOCUS_RING in components/ui/focus.ts) and removes the outline; one that draws none keeps the
+     browser's :focus-visible outline, in this color. Scrollbars are thin, with a thumb in a border's ink on no track. */
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input-hover) transparent;
+  }
+  /* Grayscale smoothing, as macOS draws text natively; the default subpixel-style rendering looks heavy. */
+  body {
+    @apply bg-background text-foreground antialiased select-none;
+  }
+  /* The app's own words (labels, buttons, the sidebar) are not picked up like a document's; what a person reads or copies is. */
+  :is(
+    input,
+    textarea,
+    [contenteditable],
+    .cm-editor,
+    .ProseMirror,
+    [data-slot="message-content"],
+    [data-slot="bubble"],
+    [data-slot="code-block"],
+    [data-slot="data-grid"],
+    [data-slot="table"],
+    [data-slot="trace"],
+    [data-slot="toast-title"],
+    [data-slot="toast-description"],
+    [data-slot="alert"],
+    [data-slot="dialog-description"],
+    [data-slot="popover-description"],
+    [data-slot="card-description"],
+    [data-slot="field-description"],
+    [data-slot="field-error"],
+    [data-slot="empty-description"],
+    [data-slot="metric-expression"],
+    [data-slot="model-notes"],
+    .etlo-markdown
+  ) {
+    @apply select-text;
+  }
+  html {
+    @apply font-sans;
+  }
+  svg.lucide[stroke-width="2"] {
+    stroke-width: 1.65;
+  }
+}
+
+/* The type scale beside Tailwind's: the app's frame (sidebar, buttons, menus, dialogs) at 13px, macOS's own control size,
+   and text read at length (chat) at 15px with room between its lines. Data (tables, charts, code) stays at text-xs. */
+@theme {
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: calc(1.25 / 0.8125);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+  --text-3xs: 0.625rem;
+  --text-3xs--line-height: calc(0.875 / 0.625);
+  --text-read: 0.9375rem;
+  --text-read--line-height: 1.6;
+}
+
+@theme inline {
+  /* The theme's fonts (--font-interface, --font-code and --font-headings under :root), which the app sets over the stock ones. */
+  --font-heading: var(--font-headings);
+  --font-sans: var(--font-interface);
+  /* Code, and the numbers in charts, tooltips and tables. */
+  --font-mono: var(--font-code);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-input-hover: var(--input-hover);
+  --color-input-focus: var(--input-focus);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  /* Tailwind's own corners, \`rounded\` and \`rounded-xs\`: the 4px of a badge and the 2px of a swatch, which a
+     theme's smaller radius brings down with it. */
+  --radius: min(0.25rem, var(--radius));
+  --radius-xs: min(0.125rem, var(--radius));
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-invert-foreground: var(--invert-foreground);
+  --color-invert: var(--invert);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning: var(--warning);
+  --color-info-foreground: var(--info-foreground);
+  --color-info: var(--info);
+  --color-success-foreground: var(--success-foreground);
+  --color-success: var(--success);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-link: var(--link);
+  --color-overlay: var(--overlay);
+  /* Steps derived from a theme's own roles, so a theme never sets them: the one faint ink (placeholders, separators,
+     disabled text), the one lighter hairline (dividers inside a frame) and the one quiet fill (hover, tinted strips).
+     Call sites use these instead of an opacity on the role. */
+  --color-faint-foreground: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+  --color-divider: color-mix(in oklab, var(--border) 60%, transparent);
+  --color-subtle: color-mix(in oklab, var(--muted) 55%, transparent);
+  --color-sidebar-hover: color-mix(in oklab, var(--sidebar-accent) 55%, transparent);
+  --color-sticky-bar: color-mix(in oklab, var(--background) 85%, transparent);
+  --color-sidebar-raised: var(--sidebar-raised);
+  --color-sidebar-raised-hover: var(--sidebar-raised-hover);
+  --color-sidebar-raised-border: var(--sidebar-raised-border);
+  --color-chart-axis: var(--chart-axis);
+  --color-chart-grid: var(--chart-grid);
+  --color-message: var(--message);
+  --color-message-foreground: var(--message-foreground);
+  --color-popover-outline: var(--popover-outline);
+}
+
+/*
+ * The stock look, which is what an unthemed page draws: the colors here and under `.dark` are the stock theme's
+ * (packages/theme), one line per color role, and styles/app.test.ts holds the two equal. The app sets the
+ * resolved colors of the theme in use over them, on <html> (lib/use-appearance.ts). A color role is added in the
+ * roles table first; the test then asks for its two lines here.
+ */
+:root {
+  /* Light: crisp neutral surfaces on a white page, with a dark neutral primary
+     and Etlo's violet agent accent. */
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #1f2328;
+  --card: #ffffff;
+  --card-foreground: #1f2328;
+  --popover: #ffffff;
+  --popover-foreground: #1f2328;
+  --primary: #1f2328;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f6f6;
+  --secondary-foreground: #1f2328;
+  --muted: #eef0f2;
+  --muted-foreground: #656d76;
+  --accent: #f6f7f8;
+  --accent-foreground: #1f2328;
+  --destructive: #cf222e;
+  --border: #e4e5e5;
+  --input: #e4e5e5;
+  /* Text fields don't get a focus ring: their border darkens instead
+     (hover a touch, focus clearly). */
+  --input-hover: #cfd3d7;
+  --input-focus: #6e7781;
+  --ring: #6e7781;
+  /* Slightly deeper and less saturated than the dark-mode set, so lines and
+     small marks hold up on white without shouting. The default palette,
+     validated against the card (the chart roles in packages/theme). */
+  --chart-1: #216ee1;
+  --chart-2: #02a573;
+  --chart-3: #df7b0c;
+  --chart-4: #8c51d9;
+  --chart-5: #e4405e;
+  /* Lightness for series beyond chart-5 (resolveColor in chart-series.ts), fitted to a theme's card
+     (extraSeriesLightnessForCard in packages/theme). */
+  --chart-extra-l: 0.6;
+  /* Goal and reference lines: a raspberry no palette's first color is, so a target stands out from the data. */
+  --chart-goal: oklch(0.65 0.25 355);
+  /* Etlo's named palettes on the stock card; a theme fits them to its own card (paletteColorsForCard in packages/theme). */
+  --palette-ocean-1: #045c72;
+  --palette-ocean-2: #02768b;
+  --palette-ocean-3: #0590a2;
+  --palette-ocean-4: #39aab6;
+  --palette-ocean-5: #62c1c6;
+  --palette-sunset-1: #eb5117;
+  --palette-sunset-2: #ad248c;
+  --palette-sunset-3: #cc8603;
+  --palette-sunset-4: #6e3ead;
+  --palette-sunset-5: #c20048;
+  --palette-forest-1: #04623f;
+  --palette-forest-2: #027e47;
+  --palette-forest-3: #38964d;
+  --palette-forest-4: #5fae52;
+  --palette-forest-5: #87c45c;
+  --palette-mono-1: #2e2e2e;
+  --palette-mono-2: #4d4d4d;
+  --palette-mono-3: #6f6f6f;
+  --palette-mono-4: #8f8f8f;
+  --palette-mono-5: #b1b1b1;
+  --palette-neon-1: #cd1bc6;
+  --palette-neon-2: #56a700;
+  --palette-neon-3: #079db6;
+  --palette-neon-4: #eb7007;
+  --palette-neon-5: #783ff5;
+  /* The theme's corner radius, which every rounded thing is a share of (--radius-sm and the rest above), and its
+     fonts. They are the same in both appearances, so .dark doesn't repeat them. */
+  --radius: 0.625rem;
+  --font-interface: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --font-headings: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --sidebar: #f6f8fa;
+  --sidebar-foreground: #1f2328;
+  --sidebar-primary: #1f2328;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eceef0;
+  --sidebar-accent-foreground: #1f2328;
+  --sidebar-border: #e4e5e5;
+  --sidebar-ring: #6e7781;
+  /* Light status roles paired with Etlo's violet agent/syncing accent. */
+  --destructive-foreground: #cf222e;
+  --success: #1a7f37;
+  --success-foreground: #1a7f37;
+  --info: oklch(0.606 0.25 292.717);
+  --info-foreground: #8a4fff;
+  --warning: #9a6700;
+  --warning-foreground: #9a6700;
+  --invert: #1f2328;
+  --invert-foreground: #ffffff;
+  /* Code blocks and the SQL editor (packages/theme/src/roles/code.ts): light syntax highlighting colors. */
+  --code: #ffffff;
+  --code-foreground: #1f2328;
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-number: #0550ae;
+  --code-function: #8250df;
+  --code-comment: #6e7781;
+  --code-tag: #116329;
+  --code-variable: #953800;
+  --code-invalid: #82071e;
+  /* A link's words; the dimming behind a dialog. */
+  --link: #0969da;
+  --overlay: oklch(0 0 0 / 30%);
+  /* The outline round a menu, popover, dialog or card: opaque, so it is one color over the sidebar or the page. */
+  --popover-outline: #e9e9ea;
+  /* The New chat button, raised off the sidebar (app-sidebar.tsx). */
+  --sidebar-raised: #eceef0;
+  --sidebar-raised-hover: #e5e8eb;
+  --sidebar-raised-border: #e4e5e5;
+  /* A chart's axis labels and grid lines. */
+  --chart-axis: #656d76;
+  --chart-grid: #e4e5e580;
+  /* A person's own message in the chat. */
+  --message: #f6f8fa;
+  --message-foreground: #1f2328;
+  /* The dashboard editor's frames: the arc round an agent's change, and the mat round a selected block. */
+  --agent-arc: #2a1d94;
+  --frame-halo: #f1eeff;
+}
+
+.dark {
+  color-scheme: dark;
+  --chart-extra-l: 0.68;
+  --chart-goal: oklch(0.76 0.2 355);
+  --background: #121417;
+  --foreground: #f2f4f7;
+  --card: #1c1f24;
+  --card-foreground: #f2f4f7;
+  --popover: #22262c;
+  --popover-foreground: #f2f4f7;
+  --primary: #eceff3;
+  --primary-foreground: #121417;
+  --secondary: #272b31;
+  --secondary-foreground: #f2f4f7;
+  --muted: #272b31;
+  --muted-foreground: #969da8;
+  --accent: #272b31;
+  --accent-foreground: #f2f4f7;
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --input-hover: oklch(1 0 0 / 25%);
+  --input-focus: oklch(1 0 0 / 35%);
+  --ring: #6e7681;
+  /* The default palette's dark steps. */
+  --chart-1: #5a9cff;
+  --chart-2: #3bc896;
+  --chart-3: #e6ac45;
+  --chart-4: #b185ff;
+  --chart-5: #ef6f8c;
+  --palette-ocean-1: #72dee4;
+  --palette-ocean-2: #3fbfcc;
+  --palette-ocean-3: #059eb1;
+  --palette-ocean-4: #097f95;
+  --palette-ocean-5: #03657d;
+  --palette-sunset-1: #f06026;
+  --palette-sunset-2: #d54baa;
+  --palette-sunset-3: #c38608;
+  --palette-sunset-4: #955fd8;
+  --palette-sunset-5: #ce154b;
+  --palette-forest-1: #a1e077;
+  --palette-forest-2: #75c568;
+  --palette-forest-3: #44aa5a;
+  --palette-forest-4: #1f8d54;
+  --palette-forest-5: #027048;
+  --palette-mono-1: #e8e8e8;
+  --palette-mono-2: #c1c1c1;
+  --palette-mono-3: #9b9b9b;
+  --palette-mono-4: #777777;
+  --palette-mono-5: #585858;
+  --palette-neon-1: #e04ad8;
+  --palette-neon-2: #59ac01;
+  --palette-neon-3: #08a6ba;
+  --palette-neon-4: #df7407;
+  --palette-neon-5: #a083ff;
+  --sidebar: #0d0f12;
+  --sidebar-foreground: #f2f4f7;
+  --sidebar-primary: #eceff3;
+  --sidebar-primary-foreground: #121417;
+  --sidebar-accent: #272b31;
+  --sidebar-accent-foreground: #f2f4f7;
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: #6e7681;
+  /* Tailwind's emerald-500, violet-500, yellow-500 and -600, neutral-700 and -50; "Syncing…" is violet-500 made
+     lighter, to read as text. */
+  --destructive-foreground: oklch(0.704 0.191 22.216);
+  --success: oklch(0.696 0.17 162.48);
+  --success-foreground: oklch(0.696 0.17 162.48);
+  --info: oklch(0.606 0.25 292.717);
+  --info-foreground: #a07dff;
+  --warning: oklch(0.795 0.184 86.047);
+  --warning-foreground: oklch(0.815 0.165 84);
+  --invert: #f2f4f7;
+  --invert-foreground: #0d0f12;
+  /* Dark syntax highlighting colors, on the page's color lifted as a code block's fill was. */
+  --code: #151515;
+  --code-foreground: #e1e4e8;
+  --code-keyword: #f97583;
+  --code-string: #9ecbff;
+  --code-number: #79b8ff;
+  --code-function: #b392f0;
+  --code-comment: #76808a;
+  --code-tag: #85e89d;
+  --code-variable: #ffab70;
+  --code-invalid: #fdaeb7;
+  --link: #6ea8ff;
+  --overlay: oklch(0 0 0 / 40%);
+  --popover-outline: #383b41;
+  --sidebar-raised: oklch(1 0 0 / 5%);
+  --sidebar-raised-hover: oklch(1 0 0 / 7%);
+  --sidebar-raised-border: oklch(1 0 0 / 10%);
+  --chart-axis: #a0a7b2;
+  --chart-grid: oklch(1 0 0 / 5%);
+  --message: #272b31;
+  --message-foreground: #f2f4f7;
+  --agent-arc: #ddd8ff;
+  --frame-halo: oklch(0.606 0.25 292.717 / 8%);
+}
+
+/*
+ * The layers things stack in, lowest first, used as `z-(--z-popup)`: what sticks or rises inside a page (a sticky
+ * header, a chart's tooltip), a hand-built popup over the page, a dialog or sheet and its scrim, toasts, and the theme
+ * editor's inspector over them all. UI SDK's own popups and dialogs open in the browser's top layer, above every one.
+ */
+:root {
+  --z-sticky: 10;
+  --z-popup: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-inspector: 70;
+}
+
+/*
+ * Reduced motion: every animation and transition ends at once. These rules are in no layer, so they outrank every
+ * Tailwind utility (`duration-*`, `animate-in`, `animate-spin`) whatever its selector, while a feature's own
+ * reduced-motion block further down, more specific than `*`, still keeps the short fade it asks for.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
+
+/* A widget's named palette (paletteScope in features/dashboard/widgets/palettes.ts): its series take the palette's colors
+   as the theme draws them, which follow the appearance and the theme with no render. The default palette is the
+   theme's own chart-1 to chart-5 and sets nothing. */
+[data-palette="ocean"] {
+  --chart-1: var(--palette-ocean-1);
+  --chart-2: var(--palette-ocean-2);
+  --chart-3: var(--palette-ocean-3);
+  --chart-4: var(--palette-ocean-4);
+  --chart-5: var(--palette-ocean-5);
+}
+[data-palette="sunset"] {
+  --chart-1: var(--palette-sunset-1);
+  --chart-2: var(--palette-sunset-2);
+  --chart-3: var(--palette-sunset-3);
+  --chart-4: var(--palette-sunset-4);
+  --chart-5: var(--palette-sunset-5);
+}
+[data-palette="forest"] {
+  --chart-1: var(--palette-forest-1);
+  --chart-2: var(--palette-forest-2);
+  --chart-3: var(--palette-forest-3);
+  --chart-4: var(--palette-forest-4);
+  --chart-5: var(--palette-forest-5);
+}
+[data-palette="mono"] {
+  --chart-1: var(--palette-mono-1);
+  --chart-2: var(--palette-mono-2);
+  --chart-3: var(--palette-mono-3);
+  --chart-4: var(--palette-mono-4);
+  --chart-5: var(--palette-mono-5);
+}
+[data-palette="neon"] {
+  --chart-1: var(--palette-neon-1);
+  --chart-2: var(--palette-neon-2);
+  --chart-3: var(--palette-neon-3);
+  --chart-4: var(--palette-neon-4);
+  --chart-5: var(--palette-neon-5);
+}
+
+/*
+ * A block's frame in the dashboard editor (EditorBlock in features/dashboard-editor/dashboard-editor.tsx): a 2px ring
+ * 4px outside the block, rounded concentric with the card, drawn over the page so nothing moves. `data-editor-frame`
+ * says which: the editor's violet at half strength on hover and while the block's drag handle has keyboard focus; the app icon's gradient with a faint halo when
+ * selected; and while the agent's change waits to be kept, a soft violet ring with a short arc travelling round it,
+ * deep indigo on light and bright lavender on dark.
+ */
+@property --agent-arc-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes agent-arc {
+  to {
+    --agent-arc-angle: 360deg;
+  }
+}
+:root {
+  --frame-gradient: linear-gradient(135deg, #8173ee, #c2b9ff 38%, #8173ee 62%, #4a3acf);
+  --frame-hover: color-mix(in oklab, var(--color-info) 40%, transparent);
+  /* On white a glow only greys, so light fills the gap between frame and card with a lavender mat instead. */
+  --frame-halo-shadow:
+    inset 0 0 0 4px var(--frame-halo),
+    0 6px 18px -12px color-mix(in oklab, var(--color-info) 40%, transparent);
+  --agent-ring: color-mix(in oklab, var(--color-info) 55%, transparent);
+}
+.dark {
+  --frame-gradient: linear-gradient(135deg, #b8aeff, #7a6cf0 45%, #3a2bb0);
+  --frame-hover: color-mix(in oklab, var(--color-info) 50%, transparent);
+  --frame-halo-shadow:
+    0 0 0 3px var(--frame-halo), 0 8px 24px -14px color-mix(in oklab, var(--color-info) 35%, transparent);
+  --agent-ring: color-mix(in oklab, var(--color-info) 40%, transparent);
+}
+[data-editor-frame]::after,
+[data-editor-frame]::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: calc(var(--radius) + 4px);
+  pointer-events: none;
+}
+[data-editor-frame]::after {
+  padding: 2px;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+[data-editor-frame="idle"]:hover::after,
+[data-editor-frame="idle"]:has([data-block-handle]:focus-visible)::after {
+  background: var(--frame-hover);
+}
+[data-editor-frame="selected"]::after {
+  background: var(--frame-gradient);
+}
+[data-editor-frame="selected"]::before {
+  box-shadow: var(--frame-halo-shadow);
+}
+[data-editor-frame="agent"]::after {
+  background:
+    conic-gradient(from var(--agent-arc-angle), transparent, var(--agent-arc) 60deg, transparent 120deg),
+    var(--agent-ring);
+  animation: agent-arc 3.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-editor-frame="agent"]::after {
+    animation: none;
+  }
+}
+
+/*
+ * The workspace's entrance as the loading screen fades (useEntrance in features/shell/loading-screen.tsx). The
+ * surfaces are in place from the first frame; their contents settle in, each a few pixels from where it lands and
+ * resolving from a slight blur, in reading order: the sidebar from the left, the header from above, the page from
+ * below: 6–8px of movement over 0.8s, a 2px blur and the fade over 0.6s, 60ms between steps. `backwards` fills
+ * only the delay, so nothing keeps a transform (and with it a containing block) once it has landed. The sidebar's
+ * steps follow its groups' order in app-sidebar.tsx.
+ */
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+@keyframes enter-rise {
+  from {
+    transform: translateY(8px);
+  }
+}
+@keyframes enter-slide {
+  from {
+    transform: translateX(-8px);
+  }
+}
+@keyframes enter-drop {
+  from {
+    transform: translateY(-6px);
+  }
+}
+
+[data-entering]
+  :is(
+    [data-slot="sidebar-header"],
+    [data-slot="sidebar-group"],
+    [data-slot="sidebar-footer"],
+    [data-slot="app-header"] > *,
+    .enter-drop,
+    .enter-stagger > *
+  ) {
+  animation:
+    var(--enter-move, enter-rise) 0.8s cubic-bezier(0.16, 1, 0.3, 1) backwards,
+    enter-fade 0.6s cubic-bezier(0.33, 1, 0.68, 1) backwards;
+  animation-delay: calc(120ms + var(--enter-step, 0) * 60ms);
+}
+
+/* The sidebar leads, from the top down. */
+[data-entering] :is([data-slot="sidebar-header"], [data-slot="sidebar-group"], [data-slot="sidebar-footer"]) {
+  --enter-move: enter-slide;
+}
+[data-entering] [data-slot="sidebar-group"]:nth-child(1) {
+  --enter-step: 1;
+}
+[data-entering] [data-slot="sidebar-group"]:nth-child(2) {
+  --enter-step: 2;
+}
+[data-entering] [data-slot="sidebar-group"]:nth-child(n + 3) {
+  --enter-step: 3;
+}
+[data-entering] [data-slot="sidebar-footer"] {
+  --enter-step: 4;
+}
+
+/* The header's contents, and what floats at the top of a page like the agent's context card. */
+[data-entering] :is([data-slot="app-header"] > *, .enter-drop) {
+  --enter-move: enter-drop;
+  --enter-step: 1;
+}
+
+/* A page's own blocks, in order: the agent's greeting, composer and suggestions, say. */
+[data-entering] .enter-stagger > :nth-child(1) {
+  --enter-step: 2;
+}
+[data-entering] .enter-stagger > :nth-child(2) {
+  --enter-step: 3;
+}
+[data-entering] .enter-stagger > :nth-child(n + 3) {
+  --enter-step: 4;
+}
+
+/* Reduced motion keeps the fade and drops the movement. */
+@media (prefers-reduced-motion: reduce) {
+  [data-entering]
+    :is(
+      [data-slot="sidebar-header"],
+      [data-slot="sidebar-group"],
+      [data-slot="sidebar-footer"],
+      [data-slot="app-header"] > *,
+      .enter-drop,
+      .enter-stagger > *
+    ) {
+    animation-name: none, enter-fade;
+  }
+}
+
+/*
+ * The picture on Connectors' empty state (BuildConnectorArt in features/connectors/build-connector-art.tsx): the
+ * agent stands still while the splat behind it slowly swells and turns a couple of degrees, and its droplets swell
+ * and settle, each on its own delay (set inline). Reduced motion holds the splat still.
+ */
+.connector-art-splat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: connector-art-splat 9s ease-in-out infinite;
+}
+.connector-art-droplet {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: connector-art-droplet 4.2s ease-in-out infinite;
+}
+@keyframes connector-art-splat {
+  0%,
+  100% {
+    transform: scale(0.97) rotate(-2deg);
+  }
+  50% {
+    transform: scale(1.03) rotate(2deg);
+  }
+}
+@keyframes connector-art-droplet {
+  0%,
+  100% {
+    transform: scale(0.8);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connector-art * {
+    animation: none !important;
+  }
+}
+
+/*
+ * macOS native sidebar vibrancy (electron/main.ts): when the desktop window is transparent behind `vibrancy: 'sidebar'`
+ * and no custom theme backdrop is active, paint a single translucent wash of `--sidebar` on the outer shell
+ * (86% light / 88% dark) and leave body + inset sidebar-inner transparent so the wash is never doubled.
+ */
+:root[data-vibrancy]:not([data-backdrop]),
+:root[data-vibrancy]:not([data-backdrop]) body {
+  background-color: transparent;
+}
+:root[data-vibrancy]:not([data-backdrop]) [data-slot="sidebar-wrapper"] {
+  background-color: color-mix(in srgb, var(--sidebar) 86%, transparent);
+}
+:root.dark[data-vibrancy]:not([data-backdrop]) [data-slot="sidebar-wrapper"] {
+  background-color: color-mix(in srgb, var(--sidebar) 88%, transparent);
+}
+:root[data-vibrancy]:not([data-backdrop]) [data-variant="inset"] [data-slot="sidebar-inner"] {
+  background-color: transparent;
+}
+
+/*
+ * A theme's backdrop (GLOSSARY.md, Backdrop): a layer behind the window, drawn by use-appearance.ts, with the page,
+ * the sidebar and cards as glass over it, each in its --glass-<role> color: its role color at the theme's tint. The
+ * picture is blurred once, on the layer, rather than behind each surface, so scrolling a long dashboard redraws
+ * nothing behind it; the layer reaches past the window by twice the blur, so its edges never show. <html> loses
+ * data-backdrop while a trust screen is shown (lib/trust-screens.ts), and every surface is opaque again.
+ */
+[data-slot="backdrop"] {
+  position: fixed;
+  inset: calc(var(--backdrop-blur, 0px) * -2);
+  z-index: -1;
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  filter: blur(var(--backdrop-blur, 0px));
+  will-change: transform;
+}
+:root[data-backdrop] body,
+:root[data-backdrop] [data-slot="sidebar-wrapper"] {
+  background-color: transparent;
+}
+:root[data-backdrop] [data-slot="sidebar-inner"] {
+  background-color: var(--glass-sidebar);
+}
+:root[data-backdrop] [data-slot="sidebar-pane"] {
+  background-color: var(--glass-background);
+}
+:root[data-backdrop] [data-slot="card"],
+:root[data-backdrop] [data-slot="widget"] {
+  background-color: var(--glass-card);
+}
+/* The chat panel over a backdrop: ADR 0028. */
+:root[data-backdrop] [data-slot="chat-panel"]:not([data-mode="overlay"]):not([data-mode="floating"]) {
+  background-color: transparent;
+}
+:root[data-backdrop]
+  [data-slot="chat-panel"]:not([data-mode="overlay"]):not([data-mode="floating"])
+  :is([data-slot="chat-composer"], [data-slot="chat-context-card"]) {
+  background-color: var(--card);
+  backdrop-filter: none;
+}
+
+@keyframes chart-bar-rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes chart-hbar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes chart-line-reveal {
+  from {
+    clip-path: inset(-12px 100% -12px -12px);
+    opacity: 0.25;
+  }
+  to {
+    clip-path: inset(-12px -12px -12px -12px);
+    opacity: 1;
+  }
+}
+@keyframes chart-pop-in {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.chart-bar-draw-in {
+  animation: chart-bar-rise var(--chart-draw-duration, 200ms) ease-out backwards;
+}
+.chart-hbar-draw-in {
+  animation: chart-hbar-grow var(--chart-draw-duration, 200ms) ease-out backwards;
+}
+.chart-line-draw-in {
+  animation: chart-line-reveal var(--chart-draw-duration, 200ms) ease-out backwards;
+}
+.chart-pop-draw-in {
+  animation: chart-pop-in var(--chart-draw-duration, 200ms) ease-out backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-bar-draw-in,
+  .chart-hbar-draw-in,
+  .chart-line-draw-in,
+  .chart-pop-draw-in {
+    animation: none;
+  }
+}
+
+/* Dashboard widget off-screen isolation (dashboard-document.tsx): keep 1px card rings inside paint containment and show every block when printing. */
+[data-content-visibility="auto"] {
+  overflow-clip-margin: 4px;
+}
+@media print {
+  [data-content-visibility="auto"] {
+    content-visibility: visible !important;
+  }
+}
+
+/* Floating top-right chat open / minimize / close motion using CSS @starting-style + allow-discrete. */
+[data-floating-chat] {
+  transform-origin: calc(100% - 40px) -10px;
+}
+[data-floating-chat][data-floating-motion]:not([data-resizing]) {
+  transition:
+    opacity 180ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 180ms cubic-bezier(0.32, 0.72, 0, 1),
+    display 200ms allow-discrete;
+}
+[data-floating-chat][data-resizing] {
+  transition: none;
+}
+[data-floating-chat][data-state="open"] {
+  display: flex;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+}
+@starting-style {
+  [data-floating-chat][data-state="open"] {
+    opacity: 0;
+    transform: translate3d(8px, -10px, 0) scale(0.95);
+    filter: blur(2px);
+  }
+}
+[data-floating-chat][data-state="minimized"] {
+  display: none;
+  opacity: 0;
+  transform: translate3d(10px, -14px, 0) scale(0.9);
+  filter: blur(2px);
+  pointer-events: none;
+}
+[data-floating-chat][data-state="closed"] {
+  display: none;
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.97);
+  filter: blur(1px);
+  pointer-events: none;
+}
+/* Smooth width growth on the header Agent button when a chat is minimized (CSS Grid 0fr -> 1fr track interpolation). */
+[data-floating-chat-minimized-label] {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-floating-chat-trigger][data-minimized] [data-floating-chat-minimized-label] {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+[data-floating-chat-minimized-label] > span {
+  overflow: hidden;
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  [data-floating-chat-minimized-label] {
+    display: none;
+  }
+}
+[data-floating-chat-pattern] {
+  mask-image: radial-gradient(ellipse 72% 85% at 50% 35%, currentColor 20%, transparent 95%);
+  -webkit-mask-image: radial-gradient(ellipse 72% 85% at 50% 35%, currentColor 20%, transparent 95%);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-floating-chat][data-floating-motion]:not([data-resizing]) {
+    transition:
+      opacity 120ms ease-out,
+      display 120ms allow-discrete;
+  }
+  [data-floating-chat][data-state="minimized"],
+  [data-floating-chat][data-state="closed"] {
+    transform: none;
+    filter: none;
+  }
+  @starting-style {
+    [data-floating-chat][data-state="open"] {
+      transform: none;
+      filter: none;
+    }
+  }
+  [data-floating-chat-minimized-label] {
+    transition: opacity 120ms ease-out;
+  }
+}
+
+/* Snappy pop-in for chat step cards, streaming chips, and header state swaps (@starting-style). */
+[data-step-card] {
+  transition:
+    opacity 180ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@starting-style {
+  [data-step-card] {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+    filter: blur(1.5px);
+  }
+}
+[data-step-chip] {
+  transition:
+    opacity 160ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@starting-style {
+  [data-step-chip] {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0) scale(0.95);
+  }
+}
+[data-step-pop] {
+  transition:
+    opacity 160ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@starting-style {
+  [data-step-pop] {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-step-card],
+  [data-step-chip],
+  [data-step-pop] {
+    transition: opacity 120ms ease-out;
+  }
+  @starting-style {
+    [data-step-card],
+    [data-step-chip],
+    [data-step-pop] {
+      transform: none;
+      filter: none;
+    }
+  }
+}
+
+/* Dragging the sidebar's edge (sidebar-resize-handle.tsx) follows the pointer: the sidebar's slide on open and close would trail it. */
+[data-sidebar-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+  transition: none;
+}
+
+@property --tab-fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tab-fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.tab-strip-scroll {
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    currentColor var(--tab-fade-left, 0px),
+    currentColor calc(100% - var(--tab-fade-right, 0px)),
+    transparent
+  );
+}
+.tab-strip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+:root {
+  --table-scroll-shadow: color-mix(in oklab, var(--overlay) 22%, transparent);
+  --table-scroll-shadow-mid: color-mix(in oklab, var(--overlay) 8%, transparent);
+}
+.dark {
+  --table-scroll-shadow: color-mix(in oklab, var(--overlay) 65%, transparent);
+  --table-scroll-shadow-mid: color-mix(in oklab, var(--overlay) 22%, transparent);
+}
+.table-scroll-shadow-top {
+  opacity: var(--table-shadow-top, 0);
+  background: linear-gradient(
+    to bottom,
+    var(--table-scroll-shadow) 0%,
+    var(--table-scroll-shadow-mid) 40%,
+    transparent 100%
+  );
+}
+.table-scroll-shadow-bottom {
+  opacity: var(--table-shadow-bottom, 0);
+  background: linear-gradient(
+    to top,
+    var(--table-scroll-shadow) 0%,
+    var(--table-scroll-shadow-mid) 40%,
+    transparent 100%
+  );
+}
+.table-scroll-shadow-left {
+  opacity: var(--table-shadow-left, 0);
+  background: linear-gradient(
+    to right,
+    var(--table-scroll-shadow) 0%,
+    var(--table-scroll-shadow-mid) 40%,
+    transparent 100%
+  );
+}
+.table-scroll-shadow-right {
+  opacity: var(--table-shadow-right, 0);
+  background: linear-gradient(
+    to left,
+    var(--table-scroll-shadow) 0%,
+    var(--table-scroll-shadow-mid) 40%,
+    transparent 100%
+  );
+}
+
+/* Crisp GPU-only sync progress glide and progressive disclosure reveal for the Data page. */
+@keyframes etlo-sync-glide {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(40%) scaleX(0.55);
+  }
+  100% {
+    transform: translateX(220%) scaleX(0.35);
+  }
+}
+
+[data-sync-bar] {
+  transform-origin: left center;
+  animation: etlo-sync-glide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+[data-data-reveal] {
+  transition:
+    opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@starting-style {
+  [data-data-reveal] {
+    opacity: 0;
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sync-bar] {
+    animation: none;
+    transform: translateX(0) scaleX(1);
+    opacity: 0.55;
+  }
+  [data-data-reveal] {
+    transition: none;
+  }
+}
+
+[data-file-diff] {
+  --diffs-font-family: var(--font-code);
+  --diffs-font-size: var(--text-xs);
+}
+
+/* Sidebar folder rails, muted OKLCH tinting, and drag-drop rings. */
+[data-folder-rail] {
+  position: relative;
+  margin-left: 15.5px;
+  padding-left: 10px;
+}
+[data-folder-rail]::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 1rem;
+  left: 0;
+  width: 6px;
+  border-left: 1px solid var(--sidebar-border);
+  border-bottom: 1px solid var(--sidebar-border);
+  border-bottom-left-radius: calc(var(--radius-sm) - 1px);
+}
+[data-folder-rail][data-empty]::before {
+  bottom: 0.75rem;
+}
+
+[data-section-tinted] {
+  --section-ink: var(--section-ink-light);
+  --sidebar-border: color-mix(in oklab, var(--section-tint) 52%, var(--border));
+  --sidebar-accent: color-mix(in oklab, var(--section-tint) 11%, var(--muted));
+  --sidebar-hover: color-mix(in oklab, var(--section-tint) 7%, var(--muted));
+}
+.dark [data-section-tinted] {
+  --section-ink: var(--section-ink-dark);
+  --sidebar-border: color-mix(in oklab, var(--section-tint) 52%, var(--border));
+  --sidebar-accent: color-mix(in oklab, var(--section-tint) 14%, var(--muted));
+  --sidebar-hover: color-mix(in oklab, var(--section-tint) 9%, var(--muted));
+}
+[data-section-tinted] > [data-slot="sidebar-menu"] [data-slot="folder-label"],
+[data-section-tinted] > [data-slot="sidebar-menu"] [data-slot="row-slot"] > svg {
+  color: var(--section-ink);
+}
+
+[data-drop-target][data-drop] {
+  background-color: var(--sidebar-accent);
+  box-shadow: 0 0 0 1.5px var(--sidebar-ring);
+}
+[data-dashboard-id][data-dnd-placeholder="clone"] {
+  opacity: 0.35;
+}

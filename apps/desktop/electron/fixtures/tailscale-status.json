@@ -1,0 +1,185 @@
+{
+  "Version": "1.82.0-t8a1b2c3d-g4e5f6a7b",
+  "TUN": true,
+  "BackendState": "Running",
+  "HaveNodeKey": true,
+  "AuthURL": "",
+  "TailscaleIPs": [
+    "100.101.102.103",
+    "fd7a:115c:a1e0::6701:6667"
+  ],
+  "Self": {
+    "ID": "nABCDEF1234",
+    "PublicKey": "nodekey:1111111111111111111111111111111111111111111111111111111111111111",
+    "HostName": "mac-mini",
+    "DNSName": "mac-mini.tail1234.ts.net.",
+    "OS": "macOS",
+    "UserID": 1234567890,
+    "TailscaleIPs": [
+      "100.101.102.103",
+      "fd7a:115c:a1e0::6701:6667"
+    ],
+    "AllowedIPs": [
+      "100.101.102.103/32",
+      "fd7a:115c:a1e0::6701:6667/128"
+    ],
+    "Addrs": [
+      "192.168.1.20:41641",
+      "[2001:db8::1]:41641"
+    ],
+    "CurAddr": "",
+    "Relay": "fra",
+    "RxBytes": 0,
+    "TxBytes": 0,
+    "Created": "2025-01-10T09:12:33.123456Z",
+    "LastWrite": "0001-01-01T00:00:00Z",
+    "LastSeen": "0001-01-01T00:00:00Z",
+    "LastHandshake": "0001-01-01T00:00:00Z",
+    "Online": true,
+    "ExitNode": false,
+    "ExitNodeOption": false,
+    "Active": false,
+    "PeerAPIURL": [
+      "http://100.101.102.103:46281",
+      "http://[fd7a:115c:a1e0::6701:6667]:46281"
+    ],
+    "Capabilities": [
+      "https://tailscale.com/cap/is-admin",
+      "https://tailscale.com/cap/file-sharing"
+    ],
+    "CapMap": {
+      "https://tailscale.com/cap/file-sharing": null,
+      "https://tailscale.com/cap/is-admin": null
+    },
+    "InNetworkMap": true,
+    "InMagicSock": true,
+    "InEngine": true,
+    "KeyExpiry": "2025-07-09T09:12:33Z"
+  },
+  "Health": [],
+  "MagicDNSSuffix": "tail1234.ts.net",
+  "CurrentTailnet": {
+    "Name": "alice@example.com",
+    "MagicDNSSuffix": "tail1234.ts.net",
+    "MagicDNSEnabled": true
+  },
+  "CertDomains": [
+    "mac-mini.tail1234.ts.net"
+  ],
+  "Peer": {
+    "nodekey:2222222222222222222222222222222222222222222222222222222222222222": {
+      "ID": "nGHIJKL5678",
+      "PublicKey": "nodekey:2222222222222222222222222222222222222222222222222222222222222222",
+      "HostName": "work-laptop",
+      "DNSName": "work-laptop.tail1234.ts.net.",
+      "OS": "macOS",
+      "UserID": 1234567890,
+      "TailscaleIPs": [
+        "100.64.0.2",
+        "fd7a:115c:a1e0::2"
+      ],
+      "AllowedIPs": [
+        "100.64.0.2/32",
+        "fd7a:115c:a1e0::2/128"
+      ],
+      "Addrs": null,
+      "CurAddr": "",
+      "Relay": "fra",
+      "RxBytes": 12345,
+      "TxBytes": 67890,
+      "Created": "2025-02-01T12:00:00.000000Z",
+      "LastWrite": "2025-03-01T08:00:00.000000Z",
+      "LastSeen": "2025-03-01T08:00:00.000000Z",
+      "LastHandshake": "2025-03-01T08:00:00.000000Z",
+      "Online": true,
+      "ExitNode": false,
+      "ExitNodeOption": false,
+      "Active": true,
+      "PeerAPIURL": [
+        "http://100.64.0.2:46281"
+      ],
+      "InNetworkMap": true,
+      "InMagicSock": true,
+      "InEngine": true,
+      "KeyExpiry": "2025-08-01T12:00:00Z"
+    },
+    "nodekey:3333333333333333333333333333333333333333333333333333333333333333": {
+      "ID": "nMNOPQR9012",
+      "PublicKey": "nodekey:3333333333333333333333333333333333333333333333333333333333333333",
+      "HostName": "phone",
+      "DNSName": "phone.tail1234.ts.net.",
+      "OS": "iOS",
+      "UserID": 1234567890,
+      "TailscaleIPs": [
+        "100.64.0.3",
+        "fd7a:115c:a1e0::3"
+      ],
+      "AllowedIPs": [
+        "100.64.0.3/32",
+        "fd7a:115c:a1e0::3/128"
+      ],
+      "Addrs": null,
+      "CurAddr": "",
+      "Relay": "",
+      "RxBytes": 0,
+      "TxBytes": 0,
+      "Created": "2025-02-02T12:00:00.000000Z",
+      "LastWrite": "0001-01-01T00:00:00Z",
+      "LastSeen": "2025-02-28T21:30:00.000000Z",
+      "LastHandshake": "0001-01-01T00:00:00Z",
+      "Online": false,
+      "ExitNode": false,
+      "ExitNodeOption": false,
+      "Active": false,
+      "PeerAPIURL": null,
+      "InNetworkMap": true,
+      "InMagicSock": false,
+      "InEngine": false,
+      "KeyExpiry": "2025-08-02T12:00:00Z"
+    },
+    "nodekey:4444444444444444444444444444444444444444444444444444444444444444": {
+      "ID": "nSTUVWX3456",
+      "PublicKey": "nodekey:4444444444444444444444444444444444444444444444444444444444444444",
+      "HostName": "ipv6-only-box",
+      "DNSName": "ipv6-only-box.tail1234.ts.net.",
+      "OS": "linux",
+      "UserID": 1234567890,
+      "TailscaleIPs": [
+        "fd7a:115c:a1e0::4"
+      ],
+      "AllowedIPs": [
+        "fd7a:115c:a1e0::4/128"
+      ],
+      "Addrs": null,
+      "CurAddr": "",
+      "Relay": "",
+      "RxBytes": 0,
+      "TxBytes": 0,
+      "Created": "2025-02-03T12:00:00.000000Z",
+      "LastWrite": "0001-01-01T00:00:00Z",
+      "LastSeen": "0001-01-01T00:00:00Z",
+      "LastHandshake": "0001-01-01T00:00:00Z",
+      "Online": false,
+      "ExitNode": false,
+      "ExitNodeOption": false,
+      "Active": false,
+      "PeerAPIURL": null,
+      "InNetworkMap": true,
+      "InMagicSock": false,
+      "InEngine": false,
+      "KeyExpiry": "2025-08-03T12:00:00Z"
+    }
+  },
+  "User": {
+    "1234567890": {
+      "ID": 1234567890,
+      "LoginName": "alice@example.com",
+      "DisplayName": "Alice Example",
+      "ProfilePicURL": "",
+      "Roles": []
+    }
+  },
+  "ClientVersion": {
+    "RunningLatest": true
+  }
+}

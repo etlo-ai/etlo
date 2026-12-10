@@ -1,0 +1,16 @@
+{
+  "recordedBy": "packages/connectors/scripts/record-replication-fixtures.ts",
+  "server": "PostgreSQL 19.0 (Debian 19.0-2.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "recordedAtUnixMs": 1795603312293,
+  "frames": [
+    "6b0000000001804200000304163e45a2f400",
+    "6b0000000001804200000304163e45a31e00",
+    "6b0000000001804200000304163e54f14f00",
+    "6b0000000001804200000304163e54f22601"
+  ],
+  "acknowledgement": {
+    "statusMessage": "72000000000180420000000000018042000000000001804200000304163e54f23000",
+    "sentAtUnixMicros": "1795603311678000",
+    "slotConfirmedFlush": "0/01804200"
+  }
+}

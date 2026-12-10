@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // No DOM, Node or Bun types: the renderer, the desktop app's main process and the engine all load this package,
+  // so a `document`, a `process` or a `fetch` in it fails here. The tests have a project of their own
+  // (tsconfig.test.json).
+  "compilerOptions": { "types": [] },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

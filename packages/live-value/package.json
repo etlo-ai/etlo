@@ -1,0 +1,6 @@
+{
+  "name": "@etlo/live-value",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts"
+}

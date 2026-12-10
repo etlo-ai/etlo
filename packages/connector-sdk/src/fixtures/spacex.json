@@ -1,0 +1,170 @@
+{
+  "id": "spacex",
+  "name": "SpaceX Launch Archive",
+  "description": "Free, keyless community SpaceX API: complete launch, rocket and launchpad collections. Full refresh; may be outdated and is not an official live launch schedule. Upstream project: r-spacex/SpaceX-API, Apache-2.0.",
+  "baseUrl": "https://api.spacexdata.com/v4",
+  "hosts": [
+    "api.spacexdata.com"
+  ],
+  "auth": {
+    "type": "none"
+  },
+  "rateLimit": {
+    "requestsPerSecond": 2
+  },
+  "streams": [
+    {
+      "name": "launches",
+      "path": "/launches",
+      "primaryKey": [
+        "id"
+      ],
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "flight_number": {
+            "type": "integer"
+          },
+          "date_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date_precision": {
+            "type": "string"
+          },
+          "upcoming": {
+            "type": "boolean"
+          },
+          "success": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "rocket": {
+            "type": "string"
+          },
+          "launchpad": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cores": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "payloads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "webcast": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "fields": {
+        "webcast": "links.webcast"
+      }
+    },
+    {
+      "name": "rockets",
+      "path": "/rockets",
+      "primaryKey": [
+        "id"
+      ],
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "stages": {
+            "type": "integer"
+          },
+          "boosters": {
+            "type": "integer"
+          },
+          "first_flight": {
+            "type": "string",
+            "format": "date"
+          },
+          "height_m": {
+            "type": "number"
+          },
+          "mass_kg": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "fields": {
+        "height_m": "height.meters",
+        "mass_kg": "mass.kg"
+      }
+    },
+    {
+      "name": "launchpads",
+      "path": "/launchpads",
+      "primaryKey": [
+        "id"
+      ],
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "locality": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

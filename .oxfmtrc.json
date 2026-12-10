@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 110,
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "*.md",
+    "connectors/*/connector.json",
+    ".agents/**",
+    ".claude/**",
+    ".scratch/**",
+    "bun.lock",
+    "**/fixtures/**",
+    ".etlo/**",
+    "**/dist/**",
+    "**/dist-electron/**",
+    "**/release/**"
+  ],
+  "overrides": [{ "files": ["*.css"], "options": { "singleQuote": false } }]
+}

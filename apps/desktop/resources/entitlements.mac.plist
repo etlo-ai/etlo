@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened runtime entitlements for the app's own executable, the main
+  process. V8 JIT-compiles into MAP_JIT memory. Library validation stays on
+  here: the main process holds the key to the saved secrets (secrets-key.ts)
+  and loads nothing but Electron, which signing gives our team ID, so no
+  library signed by anyone else may load into it. The engine, which needs
+  validation off for DuckDB, gets entitlements.mac.inherit.plist.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+</dict>
+</plist>

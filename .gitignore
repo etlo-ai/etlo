@@ -1,0 +1,28 @@
+node_modules
+dist
+out
+.etlo
+*.duckdb
+*.duckdb.wal
+*.sqlite*
+.DS_Store
+dist-electron
+release
+.etlo-mock
+# `bun run dev:isolated --electron` keeps the window's secrets, connections and logs here, apart from the user's
+.etlo-electron
+# `bun run dev:isolated --auth` and `--fake-sign-ins` keep their accounts and the fake CLIs' stages here
+.etlo-dev
+# `bun run engine:auth` keeps its key file and auth database here
+.etlo-auth
+# Claude Code agents check out git worktrees here
+.claude/worktrees/
+
+# Maintainer settings for `bun run publish` (see README, "The community"); copy .env.example and fill in the token.
+.env
+
+# Local throwaway scratchpad files
+.scratch/
+
+# `bun run test` learns how long each test file takes here and starts the slowest first (see package.json)
+.etlo-test-timings.json
