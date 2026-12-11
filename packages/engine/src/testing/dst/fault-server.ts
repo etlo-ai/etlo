@@ -1,3 +1,4 @@
+import type { VirtualClock } from './clock.ts'
 import type { OrderRecord, WorldOracle } from './oracle.ts'
 import type { PRNG } from './prng.ts'
 
@@ -74,6 +75,7 @@ export class ChaosHttpServer {
   constructor(
     private readonly oracle: WorldOracle,
     private readonly rng: PRNG,
+    private readonly clock?: VirtualClock,
   ) {
     this.server = Bun.serve({
       hostname: '127.0.0.1',
@@ -136,9 +138,14 @@ export class ChaosHttpServer {
     if (kind.startsWith('429')) {
       this.stats.injected429++
       const headers: Record<string, string> = {}
-      if (kind === '429_sec') headers['Retry-After'] = '0.01'
-      else if (kind === '429_date') headers['Retry-After'] = new Date(Date.now() + 20).toUTCString()
-      else if (kind === '429_huge') headers['Retry-After'] = '99999'
+      if (kind === '429_sec') {
+        headers['Retry-After'] = '0.01'
+      } else if (kind === '429_date') {
+        const nowMs = this.clock ? this.clock.now().getTime() : Date.now()
+        headers['Retry-After'] = new Date(nowMs + 20).toUTCString()
+      } else if (kind === '429_huge') {
+        headers['Retry-After'] = '99999'
+      }
       return new Response('rate limited', { status: 429, headers })
     }
     this.stats.injected5xx++

@@ -116,6 +116,7 @@ describe('EventsBroadcastHub & createEventsResponse', () => {
     onMembersChange?.()
     expect(framesA.some((f) => f.includes('"members-changed"'))).toBe(true)
     expect(rechecksA).toBeGreaterThanOrEqual(1)
+    await Promise.resolve()
 
     fake.emit({ type: 'sync', sourceId: 'srcA', status: 'running', stream: 's1', message: 'a1' })
     fake.emit({ type: 'sync', sourceId: 'srcB', status: 'running', stream: 's1', message: 'b1' })
@@ -210,5 +211,63 @@ describe('EventsBroadcastHub & createEventsResponse', () => {
     })
     await res2.body!.cancel()
     expect(fake.counts().unsubscribes).toBe(unsubsAfterEnd + 1)
+  })
+
+  test('gates outbound engine events while membership recheck is in flight so revoked subscribers never see post-revocation events', async () => {
+    const fake = makeFakeEngine()
+    let onMembersChange: (() => void) | undefined
+    const fakeAccounts = {
+      members: {
+        onChange(fn: () => void) {
+          onMembersChange = fn
+          return () => {
+            onMembersChange = undefined
+          }
+        },
+      },
+    } as unknown as Accounts
+    const hub = new EventsBroadcastHub(fake.engine, fakeAccounts, 60_000)
+
+    let releaseOwner = () => {}
+    let releaseRevoked = () => {}
+    const ownerRecheck = new Promise<boolean>((resolve) => {
+      releaseOwner = () => resolve(true)
+    })
+    const revokedRecheck = new Promise<boolean>((resolve) => {
+      releaseRevoked = () => resolve(false)
+    })
+
+    const ownerFrames: string[] = []
+    const revokedFrames: string[] = []
+    const unsubOwner = hub.add(viewer, {
+      enqueue: (chunk) => ownerFrames.push(decoder.decode(chunk)),
+      recheck: () => ownerRecheck,
+      close: () => {},
+    })
+    const unsubRevoked = hub.add(viewer, {
+      enqueue: (chunk) => revokedFrames.push(decoder.decode(chunk)),
+      recheck: () => revokedRecheck,
+      close: () => {},
+    })
+
+    onMembersChange?.()
+    fake.emit({ type: 'project-changed', scopes: ['models'] })
+    fake.emit({ type: 'sync', sourceId: 'pg', status: 'succeeded', message: 'done' })
+
+    expect(ownerFrames.some((f) => f.includes('project-changed'))).toBe(false)
+    expect(revokedFrames.some((f) => f.includes('project-changed'))).toBe(false)
+
+    releaseOwner()
+    releaseRevoked()
+    await Promise.all([ownerRecheck, revokedRecheck])
+    await Promise.resolve()
+
+    expect(ownerFrames.some((f) => f.includes('project-changed'))).toBe(true)
+    expect(ownerFrames.some((f) => f.includes('"status":"succeeded"'))).toBe(true)
+    expect(revokedFrames.some((f) => f.includes('project-changed'))).toBe(false)
+    expect(revokedFrames.some((f) => f.includes('"status":"succeeded"'))).toBe(false)
+
+    unsubOwner()
+    unsubRevoked()
   })
 })

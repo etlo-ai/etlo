@@ -120,7 +120,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Run Tier-2 chaotic DST (30 seeds)
-        run: bun run test:dst --tier=chaotic --seeds=30
+        run: bun run test:dst --tier=chaotic --seeds=30 --jobs=4
 
   postgres-live:
     name: Postgres live suite

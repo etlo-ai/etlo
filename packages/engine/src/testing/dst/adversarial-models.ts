@@ -369,7 +369,9 @@ export async function scenarioFailpointCrashMatrix(seed: number): Promise<void> 
         },
       ]
     },
-    async *read(): AsyncIterable<ReadMessage> {
+    async *read(_ctx, request): AsyncIterable<ReadMessage> {
+      const saved = (request.state as { version?: number } | undefined)?.version ?? 0
+      if (saved >= version) return
       yield {
         type: 'records',
         records: [
@@ -427,23 +429,33 @@ export async function scenarioFailpointCrashMatrix(seed: number): Promise<void> 
       armed = null
       engine = await reopen()
 
+      await verifyFailpointRecovery(engine, point, version, 'no-new-rows recovery')
       version++
-      const rec = await engine.sync(DST_OWNER, 'fp_src')
-      if (rec.status !== 'succeeded') {
-        throw new Error(`recovery after ${point} failed: ${rec.status} ${rec.error}`)
-      }
-      const [row] = await duckdbOf(engine).rows<{ total: number }>(
-        'select total::int as total from models.fp_totals',
-      )
-      if (row?.total !== version * 30) {
-        throw new Error(
-          `after recovery from ${point}, models.fp_totals=${row?.total}, expected ${version * 30}`,
-        )
-      }
-      await assertEngineConsistency(engine)
+      await verifyFailpointRecovery(engine, point, version, 'recovery')
     }
   } finally {
     await engine?.close().catch(() => {})
     await rm(root, { recursive: true, force: true }).catch(() => {})
   }
+}
+
+async function verifyFailpointRecovery(
+  engine: Engine,
+  point: FailpointName,
+  expectedVersion: number,
+  phase: string,
+) {
+  const rec = await engine.sync(DST_OWNER, 'fp_src')
+  if (rec.status !== 'succeeded') {
+    throw new Error(`${phase} after ${point} failed: ${rec.status} ${rec.error}`)
+  }
+  const [row] = await duckdbOf(engine).rows<{ total: number }>(
+    'select total::int as total from models.fp_totals',
+  )
+  if (row?.total !== expectedVersion * 30) {
+    throw new Error(
+      `after ${phase} from ${point}, models.fp_totals=${row?.total}, expected ${expectedVersion * 30}`,
+    )
+  }
+  await assertEngineConsistency(engine)
 }

@@ -118,6 +118,7 @@ export class SyncService {
       runner: options.runner,
       meta: options.meta,
       revisions: options.revisions,
+      warehouse: options.warehouse,
       limits: this.limits,
       clock: this.clock,
       failpoints: options.failpoints,

@@ -1,6 +1,7 @@
 import { errorMessage } from '@etlo/connector-sdk'
 import { type FinishedRunFields, type MetaDatabase, SCHEDULER, type SourceRuntime } from '../db/meta/index.ts'
 import type { Revisions } from '../db/revisions.ts'
+import type { Warehouse } from '../db/warehouse.ts'
 import type { Clock } from '../shared/clock.ts'
 import { hitFailpoint, type FailpointHook } from '../shared/failpoints.ts'
 import type { Logger } from '../shared/log.ts'
@@ -28,6 +29,7 @@ export interface SyncRunDeps {
   runner: Runner
   meta: MetaDatabase
   revisions: Revisions
+  warehouse?: Pick<Warehouse, 'tables'>
   limits: RunLimits
   clock: Clock
   failpoints?: FailpointHook
@@ -174,7 +176,12 @@ export async function executeStartedRun(
           committedAny = true
           for (const table of tables) landedSinceCatchUp.delete(table)
           await rechecking
-          await recheckTables(deps.revisions, sourceId, inProgress, tables, deps.failpoints)
+          try {
+            await recheckTables(deps.revisions, sourceId, inProgress, tables, deps.failpoints)
+          } catch (error) {
+            markPendingRecheck(deps.meta, sourceId)
+            throw error
+          }
         },
         commitLanded: (tables) => {
           for (const table of tables) landedSinceCatchUp.add(table)
@@ -185,6 +192,9 @@ export async function executeStartedRun(
     run.handle = handle
     if (run.stopReason) handle.stop()
     ending = await handle.done
+    if (ending.kind === 'finished') {
+      await recheckPendingSource(deps, sourceId, inProgress)
+    }
   } catch (error) {
     ending = { kind: 'failed', error: await maskedError(deps.mask, error) }
   } finally {
@@ -367,6 +377,40 @@ async function recheckTables(
     changed.push(name)
   }
   return changed
+}
+
+function markPendingRecheck(meta: MetaDatabase, sourceId: string) {
+  try {
+    meta.syncRuns.markPendingRecheck(sourceId)
+  } catch {}
+}
+
+async function recheckPendingSource(deps: SyncRunDeps, sourceId: string, inProgress: RunInProgress) {
+  if (!deps.warehouse) return
+  let pending = false
+  try {
+    pending = deps.meta.syncRuns.hasPendingRecheck(sourceId)
+  } catch {
+    return
+  }
+  if (!pending) return
+  const tables = (await deps.warehouse.tables({ schema: sourceId })).map(({ table }) => table)
+  let allRechecked = true
+  for (const table of tables) {
+    try {
+      await recheckTables(deps.revisions, sourceId, inProgress, [table], deps.failpoints)
+    } catch (error) {
+      allRechecked = false
+      deps.log
+        .scoped(sourceId)
+        .warn(
+          `Couldn't re-check ${sourceId}.${table} from an earlier interrupted check (${errorMessage(error)}).`,
+        )
+    }
+  }
+  if (!allRechecked) return
+  await deps.revisions.forgetDropped(sourceId).catch(() => {})
+  deps.meta.syncRuns.clearPendingRecheck(sourceId)
 }
 
 async function catchUpTables(

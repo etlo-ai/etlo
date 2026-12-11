@@ -50,6 +50,8 @@ export interface DraftView {
 export class DraftLifecycle {
   private readonly drafts = new DashboardDrafts()
   private readonly discardEpochs = new Map<string, number>()
+  private readonly draftVersions = new Map<string, number>()
+  private readonly editQueues = new Map<string, Promise<void>>()
   private readonly options: DraftLifecycleOptions
 
   constructor(options: DraftLifecycleOptions) {
@@ -62,6 +64,30 @@ export class DraftLifecycle {
 
   private epochOf(subject: string, id: string) {
     return this.discardEpochs.get(this.epochKey(subject, id)) ?? 0
+  }
+
+  private versionOf(subject: string, id: string) {
+    return this.draftVersions.get(this.epochKey(subject, id)) ?? 0
+  }
+
+  private bumpVersion(subject: string, id: string) {
+    const key = this.epochKey(subject, id)
+    this.draftVersions.set(key, (this.draftVersions.get(key) ?? 0) + 1)
+  }
+
+  private async serializeEdit<T>(subject: string, id: string, run: () => Promise<T>): Promise<T> {
+    const key = this.epochKey(subject, id)
+    const previous = this.editQueues.get(key) ?? Promise.resolve()
+    const next = Promise.withResolvers<void>()
+    const tail = previous.then(() => next.promise)
+    this.editQueues.set(key, tail)
+    await previous
+    try {
+      return await run()
+    } finally {
+      next.resolve()
+      if (this.editQueues.get(key) === tail) this.editQueues.delete(key)
+    }
   }
 
   async read(subject: string, id: string, filterValues?: FilterValues): Promise<DraftView> {
@@ -95,11 +121,30 @@ export class DraftLifecycle {
     const base = started ? started.base : (ifMatch ?? (await this.options.history.head()))
     // zod: safeParse drops the keys an object doesn't declare.
     this.drafts.replace(subject, id, definition as DashboardDef, base)
+    this.bumpVersion(subject, id)
     return { ok: true as const }
   }
 
-  async edit(subject: string, id: string, edit: DraftEdit, { turnId, unresolvedWritten }: DraftEditOptions) {
-    const epoch = this.epochOf(subject, id)
+  async edit(subject: string, id: string, edit: DraftEdit, options: DraftEditOptions) {
+    const queuedDiscardEpoch = this.epochOf(subject, id)
+    return this.serializeEdit(subject, id, async () => {
+      const scope = draftScope(subject, id)
+      if (this.epochOf(subject, id) !== queuedDiscardEpoch) {
+        return this.discardedWhileEditing(subject, id, scope)
+      }
+      return this.runEdit(subject, id, edit, options, queuedDiscardEpoch, scope)
+    })
+  }
+
+  private async runEdit(
+    subject: string,
+    id: string,
+    edit: DraftEdit,
+    { turnId, unresolvedWritten }: DraftEditOptions,
+    discardEpoch: number,
+    scope: WidgetScope,
+  ) {
+    const version = this.versionOf(subject, id)
     const { base, current } = await this.editTarget(subject, id)
     const applied = applyDraftEdit(current, edit)
     const shaped = dashboardShape.safeParse(applied.definition)
@@ -107,10 +152,10 @@ export class DraftLifecycle {
       throw new Error(`The draft of "${id}" would not be a dashboard: ${z.prettifyError(shaped.error)}`)
     }
     await this.options.runner.buildModels()
-    const scope = draftScope(subject, id)
     const only = applied.run === 'all' ? undefined : applied.run
     const checkedDashboard = await this.options.runner.checkDashboard(applied.definition, { scope, only })
-    if (this.epochOf(subject, id) !== epoch) return this.discardedWhileEditing(subject, id, scope)
+    const interruptedAfterCheck = await this.editInterrupted(subject, id, discardEpoch, version, scope, false)
+    if (interruptedAfterCheck) return interruptedAfterCheck
     if (!checkedDashboard.ok) {
       return {
         applied: false as const,
@@ -123,11 +168,14 @@ export class DraftLifecycle {
       written: applied.written,
       unresolvedWritten,
     })
-    if (this.epochOf(subject, id) !== epoch) return this.discardedWhileEditing(subject, id, scope)
+    const interruptedAfterLive = await this.editInterrupted(subject, id, discardEpoch, version, scope, false)
+    if (interruptedAfterLive) return interruptedAfterLive
     if (checked.refusals.length > 0) return { applied: false as const, errors: checked.refusals }
     await checkedDashboard.cacheResults()
-    if (this.epochOf(subject, id) !== epoch) return this.discardedWhileEditing(subject, id, scope)
+    const interruptedAfterCache = await this.editInterrupted(subject, id, discardEpoch, version, scope, true)
+    if (interruptedAfterCache) return interruptedAfterCache
     this.drafts.replace(subject, id, applied.definition, base)
+    this.bumpVersion(subject, id)
     const { changed, filters, title } = applied
     const { liveValues, unresolved } = checked
     this.options.emit({
@@ -139,6 +187,25 @@ export class DraftLifecycle {
       ...(turnId ? { turnId } : {}),
     })
     return { applied: true as const, changed, filters, title, liveValues, unresolved }
+  }
+
+  private async editInterrupted(
+    subject: string,
+    id: string,
+    discardEpoch: number,
+    version: number,
+    scope: WidgetScope,
+    cacheWritten: boolean,
+  ) {
+    if (this.epochOf(subject, id) !== discardEpoch) return this.discardedWhileEditing(subject, id, scope)
+    if (this.versionOf(subject, id) !== version) {
+      if (cacheWritten) await this.options.runner.forgetWidgets(scope).catch(() => {})
+      return {
+        applied: false as const,
+        errors: [{ widget: '', error: 'The draft changed while this edit ran; try again.' }],
+      }
+    }
+    return null
   }
 
   private async editTarget(subject: string, id: string) {
@@ -177,6 +244,7 @@ export class DraftLifecycle {
       await this.requireDashboard(id)
       throw new Error(`There is no draft of "${id}" to save; make a change in the editor first`)
     }
+    const versionAtStart = this.versionOf(by.id, id)
     const ifMatch = held.base ?? undefined
     const saved = await this.options.dashboards.save(held.definition, {
       by,
@@ -185,7 +253,11 @@ export class DraftLifecycle {
       unresolvedWritten: 'report',
     })
     if (!saved.result.saved) return { saved: false as const, errors: saved.result.errors }
-    await this.discard(by.id, id)
+    if (this.versionOf(by.id, id) === versionAtStart) {
+      await this.discard(by.id, id)
+    } else {
+      this.drafts.rebase(by.id, id, held.base, saved.head)
+    }
     const dashboard = await this.requireDashboard(id)
     const { unresolved } = saved.result
     return { saved: true as const, dashboard, commit: saved.commit, head: saved.head, unresolved }
@@ -194,6 +266,7 @@ export class DraftLifecycle {
   async discard(subject: string, id: string) {
     const key = this.epochKey(subject, id)
     this.discardEpochs.set(key, (this.discardEpochs.get(key) ?? 0) + 1)
+    this.bumpVersion(subject, id)
     if (!this.drafts.get(subject, id)) await this.requireDashboard(id)
     this.drafts.discard(subject, id)
     await this.options.runner.forgetWidgets(draftScope(subject, id))

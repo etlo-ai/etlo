@@ -22,6 +22,14 @@ export class DashboardDrafts {
     this.drafts.set(key, { definition, base: started ? started.base : base })
   }
 
+  rebase(subject: string, id: string, fromBase: string | null, toBase: string | null) {
+    const key = draftKey(subject, id)
+    const current = this.drafts.get(key)
+    if (current && current.base === fromBase) {
+      this.drafts.set(key, { definition: current.definition, base: toBase })
+    }
+  }
+
   discard(subject: string, id: string) {
     return this.drafts.delete(draftKey(subject, id))
   }
