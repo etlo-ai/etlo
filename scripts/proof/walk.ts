@@ -61,6 +61,8 @@ export interface WalkOptions {
   browser: Browser
   webUrl: string
   outDir: string
+  width?: number
+  height?: number
   colorScheme: ProofColorScheme
   authMode: boolean
   seed: number
@@ -237,6 +239,8 @@ async function replayForKind(
   const session = await openProofSessionPage(options.browser, {
     baseUrl: options.webUrl,
     outDir: options.outDir,
+    width: options.width,
+    height: options.height,
     colorScheme: options.colorScheme,
     authMode: options.authMode,
   })
@@ -368,6 +372,8 @@ export async function runSemanticWalk(options: WalkOptions): Promise<WalkReport>
   const session = await openProofSessionPage(options.browser, {
     baseUrl: options.webUrl,
     outDir: options.outDir,
+    width: options.width,
+    height: options.height,
     colorScheme: options.colorScheme,
     authMode: options.authMode,
   })

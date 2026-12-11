@@ -35,7 +35,7 @@ const NON_PRINCIPAL_MEMBERS = new Set([
 const SELF_SCOPED_READ_MUTATIONS = new Set(['createAccessToken', 'revokeAccessToken'])
 
 const MUTATING_METHOD_NAME =
-  /^(?:save|delete|create|edit|remove|rename|update|replace|discard|set|add|publish|revoke|cancel|download|start|stop|resync|tick|undo|begin|end|open|inspect|test|repair|duplicate|move)(?:[A-Z]|$)|^sync$/
+  /^(?:save|delete|create|edit|remove|rename|update|replace|discard|set|add|publish|revoke|cancel|download|start|stop|resync|tick|undo|begin|end|open|inspect|test|repair|duplicate|move|reset|clear|purge|flush|retry|trigger)(?:[A-Z]|$)|^sync$/
 
 const NON_PUBLIC_DECLARATION =
   /^\s+(?:private|protected)\s+(?:static\s+)?(?:async\s+)?(?:get\s+)?(\w+)\s*[<(]/gm

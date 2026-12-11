@@ -39,7 +39,7 @@ export type AgentToolSet = ReturnType<typeof draftTools> &
   ReturnType<typeof sourceTools> &
   ReturnType<typeof syncTools>
 
-type AgentToolName = keyof AgentToolSet
+export type AgentToolName = keyof AgentToolSet
 
 type CapabilityId =
   | 'core'
