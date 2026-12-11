@@ -6,13 +6,18 @@ import type { MaskSecrets } from '../shared/masking.ts'
 import { isDerivedMetric, type MetricDef } from '../shared/metrics.ts'
 import type { ModelChecksDetail } from '../shared/model-checks.ts'
 
-const MAX_MODELS = 20
-const MAX_METRICS = 25
-const MAX_SOURCE_TABLES = 30
-const MAX_DASHBOARDS = 25
+const MAX_MODELS = 35
+const MAX_METRICS = 30
+const MAX_SOURCE_TABLES = 35
+const MAX_DASHBOARDS = 35
+const COMPACT_MODEL_THRESHOLD = 10
+const COMPACT_METRIC_THRESHOLD = 12
 const MAX_COLUMNS_PER_MODEL = 16
 const MAX_METRIC_SQL_CHARS = 80
-const MAX_SNAPSHOT_CHARS = 3_000
+const MAX_MODELS_CHARS = 1_900
+const MAX_METRICS_CHARS = 1_200
+const MAX_LINE_CHARS = 500
+const MAX_SNAPSHOT_CHARS = 4_000
 const CLOSING_WORKSPACE_TAG = /<\/workspace\s*>/gi
 
 type CatalogEntry = Awaited<ReturnType<Engine['catalog']>>[number]
@@ -26,22 +31,24 @@ function cappedList(items: readonly string[], limit: number) {
   return `${items.slice(0, limit).join(', ')} (+${items.length - limit} more)`
 }
 
-function formatModelLine(entry: CatalogEntry, detail: ModelChecksDetail | undefined) {
-  const cols = entry.columns.map(columnName)
+function formatModelLine(entry: CatalogEntry, detail: ModelChecksDetail | undefined, includeCols: boolean) {
   const parts: string[] = [`${entry.rows} rows`]
   if (detail?.timeColumn) parts.push(`time: ${detail.timeColumn}`)
   const dims = detail?.dimensions ? Object.keys(detail.dimensions).sort() : []
   if (dims.length > 0) parts.push(`dims: ${dims.join(', ')}`)
-  if (cols.length > 0) parts.push(`cols: ${cappedList(cols, MAX_COLUMNS_PER_MODEL)}`)
+  if (includeCols && entry.columns.length > 0) {
+    parts.push(`cols: ${cappedList(entry.columns.map(columnName), MAX_COLUMNS_PER_MODEL)}`)
+  }
   return `- ${entry.table} (${parts.join('; ')})`
 }
 
-function formatMetricLine(metric: MetricDef) {
+function formatMetricLine(metric: MetricDef, compact: boolean) {
   const source = isDerivedMetric(metric)
     ? `derived(${Object.values(metric.metrics).join(', ')})`
     : metric.model
   const parts = [source]
   if (metric.format) parts.push(metric.format)
+  if (compact) return `- ${metric.id} (${parts.join('; ')})`
   if (!isDerivedMetric(metric) && metric.rows) parts.push(`where ${metric.rows}`)
   if (metric.defaultPeriod) parts.push(metric.defaultPeriod)
   if (metric.defaultGrain) parts.push(`grain:${metric.defaultGrain}`)
@@ -49,24 +56,62 @@ function formatMetricLine(metric: MetricDef) {
   return `- ${metric.id} (${parts.join('; ')}): ${sql}`
 }
 
+function capSectionLines(
+  title: string,
+  lines: readonly string[],
+  totalCount: number,
+  maxChars: number,
+  overflowHint: string,
+): string[] {
+  const kept: string[] = []
+  let used = title.length
+  for (const line of lines) {
+    if (kept.length > 0 && used + line.length + 1 > maxChars) break
+    kept.push(line)
+    used += line.length + 1
+  }
+  const omitted = totalCount - kept.length
+  if (omitted > 0) kept.push(`(+${omitted} more; ${overflowHint})`)
+  return [title, ...kept]
+}
+
+function capCommaLine(label: string, items: readonly string[], maxItems: number, maxChars: number) {
+  const kept: string[] = []
+  let used = label.length + 2
+  const slice = items.slice(0, maxItems)
+  for (const item of slice) {
+    const added = kept.length === 0 ? item.length : item.length + 2
+    if (kept.length > 0 && used + added > maxChars) break
+    kept.push(item)
+    used += added
+  }
+  const omitted = items.length - kept.length
+  const tail = omitted > 0 ? ` (+${omitted} more)` : ''
+  return `${label}: ${kept.join(', ')}${tail}`
+}
+
 function modelsSection(catalog: readonly CatalogEntry[], checks: readonly ModelChecksDetail[]) {
   const models = catalog.filter((entry) => entry.table.startsWith('models.'))
   if (models.length === 0) return []
   const byName = new Map(checks.map((detail) => [`models.${detail.model}`, detail]))
-  const lines = models.slice(0, MAX_MODELS).map((entry) => formatModelLine(entry, byName.get(entry.table)))
-  if (models.length > MAX_MODELS) {
-    lines.push(`(+${models.length - MAX_MODELS} more models; call list_tables({ schema: "models" }))`)
-  }
-  return ['Models:', ...lines]
+  const includeCols = models.length <= COMPACT_MODEL_THRESHOLD
+  const lines = models
+    .slice(0, MAX_MODELS)
+    .map((entry) => formatModelLine(entry, byName.get(entry.table), includeCols))
+  return capSectionLines(
+    'Models:',
+    lines,
+    models.length,
+    MAX_MODELS_CHARS,
+    'call list_tables({ schema: "models" })',
+  )
 }
 
 function metricsSection(metrics: readonly MetricDef[]) {
   if (metrics.length === 0) return []
-  const lines = metrics.slice(0, MAX_METRICS).map(formatMetricLine)
-  if (metrics.length > MAX_METRICS) {
-    lines.push(`(+${metrics.length - MAX_METRICS} more metrics; call list_metrics)`)
-  }
-  return ['Metrics:', ...lines]
+  const compact = metrics.length > COMPACT_METRIC_THRESHOLD
+  const lines = metrics.slice(0, MAX_METRICS).map((metric) => formatMetricLine(metric, compact))
+  return capSectionLines('Metrics:', lines, metrics.length, MAX_METRICS_CHARS, 'call list_metrics')
 }
 
 function sourceTablesSection(catalog: readonly CatalogEntry[]) {
@@ -74,12 +119,12 @@ function sourceTablesSection(catalog: readonly CatalogEntry[]) {
     .filter((entry) => !entry.table.startsWith('models.'))
     .map((entry) => `${entry.table} (${entry.rows})`)
   if (tables.length === 0) return []
-  return [`Source tables: ${cappedList(tables, MAX_SOURCE_TABLES)}`]
+  return [capCommaLine('Source tables', tables, MAX_SOURCE_TABLES, MAX_LINE_CHARS)]
 }
 
 function dashboardsSection(dashboardIds: readonly string[]) {
   if (dashboardIds.length === 0) return []
-  return [`Dashboards: ${cappedList(dashboardIds, MAX_DASHBOARDS)}`]
+  return [capCommaLine('Dashboards', dashboardIds, MAX_DASHBOARDS, MAX_LINE_CHARS)]
 }
 
 function clipSnapshot(text: string) {
