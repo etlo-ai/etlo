@@ -40,12 +40,32 @@ function settled(part: ToolPart) {
 
 export const EMPTY_REPLY_ERROR = 'The agent ended before replying. Try again.'
 
+function unwrapErrorMessage(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('{')) return raw
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'error' in parsed &&
+      typeof parsed.error === 'string' &&
+      parsed.error.trim() !== ''
+    ) {
+      return parsed.error
+    }
+  } catch {
+    return raw
+  }
+  return raw
+}
+
 export function turnErrorMessage(
   messages: readonly AgentUIMessage[],
   busy: boolean,
   error: Error | undefined,
 ): string | undefined {
-  if (error) return error.message || EMPTY_REPLY_ERROR
+  if (error) return unwrapErrorMessage(error.message) || EMPTY_REPLY_ERROR
   if (busy) return undefined
   const last = messages.at(-1)
   if (last?.role === 'assistant' && last.parts.length === 0) {

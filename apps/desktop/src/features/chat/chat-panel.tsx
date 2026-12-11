@@ -364,7 +364,7 @@ function ChatSession({
   const body = (about?: AskedAbout) => {
     const themes = themesForAgent()
     const editor = editingActive ? readEditorRequest() : undefined
-    const onScreen = { editor, explore: exploreChatStore.getSnapshot() }
+    const onScreen = { dashboardId, editor, explore: exploreChatStore.getSnapshot() }
     return {
       dashboardId,
       threadId,

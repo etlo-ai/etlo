@@ -273,6 +273,10 @@ function activeFilterRefs(widget: WidgetDef, filters: DashboardFilter[], data: E
   return widgetFilterRefs(widget, filters)
 }
 
+function exploredDashboardId(target: RowsBehindTarget): string | undefined {
+  return target.kind === 'dashboard' ? target.dashboardId : undefined
+}
+
 function ExplorePage({
   target,
   dashboard,
@@ -302,7 +306,10 @@ function ExplorePage({
   const actions = url.actionsFor(activeFilterRefs(effectiveWidget, filters, data))
   const drawn = drawnAs(effectiveWidget, settled.state.type)
   const { point } = settled.state
-  useShownToChat(sentFromExplore({ widget: drawn, cut, point, data: answered, currency: dashboard.currency }))
+  useShownToChat(
+    exploredDashboardId(target),
+    sentFromExplore({ widget: drawn, cut, point, data: answered, currency: dashboard.currency }),
+  )
   const askToAdd = useAskToAdd({
     dashboardId: dashboard.id,
     widget: effectiveWidget,

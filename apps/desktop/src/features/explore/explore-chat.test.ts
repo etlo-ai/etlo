@@ -90,16 +90,21 @@ test('the chat reads what the explore view shows while it is open, and nothing a
   const store = createExploreChatStore()
   expect(store.getSnapshot()).toBeNull()
 
-  let current = sentFromExplore(SHOWN)
+  let current = { dashboardId: 'pipeline', view: sentFromExplore(SHOWN) }
   const detachFirst = store.attach(() => current)
-  expect(store.getSnapshot()?.breakdown).toBe('country')
+  expect(store.getSnapshot()?.dashboardId).toBe('pipeline')
+  expect(store.getSnapshot()?.view.breakdown).toBe('country')
 
-  current = sentFromExplore({ ...SHOWN, data: { ...ANSWERED, breakdown: null } })
-  expect(store.getSnapshot()?.breakdown).toBeNull()
+  current = {
+    dashboardId: 'pipeline',
+    view: sentFromExplore({ ...SHOWN, data: { ...ANSWERED, breakdown: null } }),
+  }
+  expect(store.getSnapshot()?.view.breakdown).toBeNull()
 
-  const detachSecond = store.attach(() => sentFromExplore(SHOWN))
+  const detachSecond = store.attach(() => ({ dashboardId: 'sales', view: sentFromExplore(SHOWN) }))
   detachFirst()
-  expect(store.getSnapshot()?.breakdown).toBe('country')
+  expect(store.getSnapshot()?.dashboardId).toBe('sales')
+  expect(store.getSnapshot()?.view.breakdown).toBe('country')
 
   detachSecond()
   expect(store.getSnapshot()).toBeNull()
