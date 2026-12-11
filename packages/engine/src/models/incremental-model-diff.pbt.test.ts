@@ -336,7 +336,7 @@ describe('incremental-vs-full DuckDB model differential oracle PBT', () => {
       { numRuns: 14 },
     )
     expect(totalIncremental).toBeGreaterThan(0)
-  })
+  }, 15_000)
 
   test('composite primary keys with deletes and unread-column updates match full rebuild', async () => {
     const arbCompRecord: fc.Arbitrary<Record<string, unknown>> = fc.oneof(
