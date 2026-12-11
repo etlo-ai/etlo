@@ -14,6 +14,7 @@ const HIGH_STAKES_PREFIXES = [
 ]
 
 const HIGH_STAKES_FILES = new Set([
+  'apps/desktop/electron/startup.ts',
   'packages/engine/src/shared/net.ts',
   'packages/connector-sdk/src/network.ts',
   'packages/connector-sdk/src/redact.ts',

@@ -108,6 +108,7 @@ jobs:
             esac
 
             case "$file" in
+              apps/desktop/electron/startup.ts|\
               packages/engine/src/auth/*|\
               packages/engine/src/http/*|\
               packages/engine/src/mcp/*|\
