@@ -8,7 +8,11 @@ import type { MetricDef } from '../shared/metrics.ts'
 import type { ModelCheckInput, ModelDimensions } from '../shared/model-checks.ts'
 import { truncateCells } from '../shared/truncate-cells.ts'
 import type { DashboardDef } from '../shared/types.ts'
-import { type DashboardFile, normalizeBlocks, withInferredBlockClock } from '../workspace/dashboard-file.ts'
+import {
+  type DashboardFile,
+  normalizeBlocks,
+  withNormalizedSavedBlocks,
+} from '../workspace/dashboard-file.ts'
 import { PROJECT_CONTEXT_FILE } from '../workspace/project-context.ts'
 
 const VALUE_CHANGE_CELL_CHARS = 200
@@ -254,8 +258,7 @@ export async function saveDashboardWithFeedback(
   inTurn: TurnChangeOptions,
   dashboard: DashboardFile,
 ) {
-  const base = normalizeBlocks(dashboard)
-  const normalized = { ...base, blocks: base.blocks.map(withInferredBlockClock) }
+  const normalized = withNormalizedSavedBlocks(normalizeBlocks(dashboard))
   const previous = await engine.dashboardDefinition(principal, normalized.id).catch(() => null)
   const touchedWidgetIds = touchedSqlWidgetIds(previous, normalized)
   const saved = await engine.saveDashboard(principal, normalized, {

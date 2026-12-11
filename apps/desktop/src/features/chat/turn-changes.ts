@@ -62,7 +62,7 @@ function isToolPart(part: Part): part is ToolPart {
 function partMutatedProject(part: Part): boolean {
   if (!isToolPart(part) || part.state !== 'output-available' || part.preliminary) return false
   if (ALWAYS_MUTATING_PARTS.has(part.type)) return true
-  if (part.type === 'tool-save_dashboard') return part.output.saved
+  if (part.type === 'tool-save_dashboard' || part.type === 'tool-patch_dashboard') return part.output.saved
   if (part.type === 'tool-save_connector' || part.type === 'tool-save_stream') {
     return savedSuccessfully(part.output)
   }

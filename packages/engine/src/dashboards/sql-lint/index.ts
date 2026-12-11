@@ -94,13 +94,14 @@ function runCoreQueryRules(
   ctx: LintSharedContext,
   where: string,
   planOptions?: PhysicalPlanRuleOptions,
+  builtRows?: number,
 ): SqlLintWarning[] {
   return [
     ...checkMissingTableReference(statements, ctx.catalog, where),
     ...checkMissingDeletedFilter(statements, ctx.catalog, where),
     ...checkUtcTimestampBucket(statements, ctx.catalog, ctx.timezone, where),
     ...checkNonSargableTimeWhere(statements, ctx.catalog, where, planJson),
-    ...checkSlowJoinPlan(planJson, statements, where),
+    ...checkSlowJoinPlan(planJson, statements, where, builtRows),
     ...checkRowNumberDedup(statements, ctx.catalog, where, planJson),
     ...checkRedundantCountDistinct(statements, ctx.catalog, where),
     ...checkPhysicalPlanRules(planJson, statements, ctx.catalog, where, planOptions),
@@ -244,7 +245,7 @@ export async function lintModelSql(env: SqlLintEnv, input: LintModelSqlInput): P
     const outputColumns = outputColumnsOfModel(input.name, parsed.statements, ctx.catalog)
     const clusteredColumn = clusteredColumnForModel(input.name, outputColumns, storage, input.partitionBy)
     const warnings = [
-      ...runCoreQueryRules(parsed.statements, planJson, ctx, where, { allowApprox: false }),
+      ...runCoreQueryRules(parsed.statements, planJson, ctx, where, { allowApprox: false }, input.builtRows),
       ...checkWideSelectStar(parsed.statements, ctx.catalog, where),
       ...checkJoinFanout(parsed.statements, ctx.catalog, input.builtRows, where),
       ...checkOrderByDisablesClustering(parsed.statements, ctx.catalog, input.builtRows, where),

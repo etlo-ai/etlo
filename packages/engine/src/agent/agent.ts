@@ -124,5 +124,12 @@ export type TurnFailure = 'usage_limit' | 'signed_out'
 
 export type AgentUIMessage = InferAgentUIMessage<
   ReturnType<typeof buildAgent>,
-  { turnId?: string; threadId?: string; failure?: TurnFailure; error?: string; context?: MessageContext }
+  {
+    turnId?: string
+    threadId?: string
+    failure?: TurnFailure
+    error?: string
+    context?: MessageContext
+    workspace?: string
+  }
 >

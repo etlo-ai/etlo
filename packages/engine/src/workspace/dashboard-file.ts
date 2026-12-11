@@ -1,11 +1,12 @@
-import type {
-  BlockDef,
-  BlockHeight,
-  BlockWidth,
-  DashboardDef,
-  TextBlockDef,
-  WidgetDef,
-  WidgetType,
+import {
+  isMetricWidget,
+  type BlockDef,
+  type BlockHeight,
+  type BlockWidth,
+  type DashboardDef,
+  type TextBlockDef,
+  type WidgetDef,
+  type WidgetType,
 } from '../shared/types.ts'
 import { dashboardShape } from './dashboard-shape.ts'
 
@@ -109,6 +110,38 @@ export function withInferredBlockClock(block: BlockDef): BlockDef {
   if (block.type === 'text') return block
   const clock = inferWidgetClock(block)
   return clock === undefined || clock === block.clock ? block : { ...block, clock }
+}
+
+function nonRedundantFilterMapIds(widget: WidgetDef, filters: DashboardDef['filters']): Set<string> {
+  const all = filters ?? []
+  const dateIds = all.filter((filter) => filter.type === 'date_range').map((filter) => filter.id)
+  const grainIds = all.filter((filter) => filter.type === 'grain').map((filter) => filter.id)
+  return new Set<string>([
+    ...(widget.period !== undefined || dateIds.length > 1 ? dateIds : []),
+    ...(widget.grain !== undefined || grainIds.length > 1 ? grainIds : []),
+  ])
+}
+
+export function stripRedundantBlockFilterMap(block: BlockDef, filters: DashboardDef['filters']): BlockDef {
+  if (block.type === 'text' || !isMetricWidget(block) || !block.filterMap) return block
+  const keep = nonRedundantFilterMapIds(block, filters)
+  const entries = Object.entries(block.filterMap)
+  const kept = entries.filter(([key, value]) => key !== value || keep.has(value))
+  if (kept.length === entries.length) return block
+  if (kept.length === 0) {
+    const { filterMap: _removed, ...rest } = block
+    return rest
+  }
+  return { ...block, filterMap: Object.fromEntries(kept) }
+}
+
+export function withNormalizedSavedBlocks(dashboard: DashboardDef): DashboardDef {
+  return {
+    ...dashboard,
+    blocks: dashboard.blocks.map((block) =>
+      stripRedundantBlockFilterMap(withInferredBlockClock(block), dashboard.filters),
+    ),
+  }
 }
 
 function normalizeBlock(block: BlockInput): BlockDef {

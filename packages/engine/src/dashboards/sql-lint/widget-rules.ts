@@ -13,6 +13,7 @@ import {
   type SqlLintWarning,
 } from './ast.ts'
 import { parseExplainPlan, planCardinality, walkPlanNodes, type ExplainPlanNode } from './plan-rules.ts'
+import { resolvedPlanCardinality } from './plan-tree.ts'
 import { hasAggregateCall } from './storage-rules.ts'
 
 const UNBOUNDED_TABLE_ROW_THRESHOLD = 50
@@ -90,26 +91,31 @@ function isScalarCrossProduct(node: ExplainPlanNode): boolean {
   return node.children.some(isSingleRowPlanBranch)
 }
 
-function exceedsQuadraticPairThreshold(node: ExplainPlanNode): boolean {
+const SMALL_MODEL_UNKNOWN_CARD_ROWS = 50_000
+
+function exceedsQuadraticPairThreshold(node: ExplainPlanNode, builtRows?: number): boolean {
   const [left, right] = node.children
-  if (!left || !right) return true
-  const leftCard = planCardinality(left)
-  const rightCard = planCardinality(right)
-  if (leftCard === null || rightCard === null) return true
+  if (!left || !right) return builtRows === undefined || builtRows >= SMALL_MODEL_UNKNOWN_CARD_ROWS
+  const leftCard = resolvedPlanCardinality(left)
+  const rightCard = resolvedPlanCardinality(right)
+  if (leftCard === null || rightCard === null) {
+    return builtRows === undefined || builtRows >= SMALL_MODEL_UNKNOWN_CARD_ROWS
+  }
   return leftCard * rightCard >= SLOW_JOIN_PAIR_THRESHOLD
 }
 
-function shouldReportPlanOp(node: ExplainPlanNode, skipNljForAsof: boolean): boolean {
+function shouldReportPlanOp(node: ExplainPlanNode, skipNljForAsof: boolean, builtRows?: number): boolean {
   if (!SLOW_PLAN_OPS.has(node.name)) return false
   if (node.name === 'CROSS_PRODUCT' && isScalarCrossProduct(node)) return false
   if (node.name === 'NESTED_LOOP_JOIN' && skipNljForAsof) return false
-  return exceedsQuadraticPairThreshold(node)
+  return exceedsQuadraticPairThreshold(node, builtRows)
 }
 
 export function checkSlowJoinPlan(
   planJson: string | null,
   statements: readonly SqlAstStatement[],
   where: string,
+  builtRows?: number,
 ): SqlLintWarning[] {
   const roots = parseExplainPlan(planJson)
   if (roots.length === 0) return []
@@ -117,7 +123,7 @@ export function checkSlowJoinPlan(
   const skipNljForAsof = joins.asof && !joins.other
   const found = new Set<string>()
   walkPlanNodes(roots, (node) => {
-    if (shouldReportPlanOp(node, skipNljForAsof)) found.add(node.name)
+    if (shouldReportPlanOp(node, skipNljForAsof, builtRows)) found.add(node.name)
   })
   if (found.size === 0) return []
   const operators = [...found].sort().join(', ')

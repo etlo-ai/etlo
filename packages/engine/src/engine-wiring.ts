@@ -483,6 +483,8 @@ function wireAgentLayer(
     mcp,
     timezone: () => projectClock.timezone.timezone,
     projectContext: (principal) => engine.projectContext(principal),
+    workspaceSnapshot: async (principal) =>
+      (await import('./agent/workspace-snapshot.ts')).buildWorkspaceSnapshot(engine, principal, mask),
   })
   const direct = new DirectChanges({ history, emit, held: turns.changes })
   return { turnValues, turns, signIns, mcp, agentTurns, direct }

@@ -6,6 +6,7 @@ import { CliProcesses } from './agent/sign-ins/processes.ts'
 import { assertPermission, type Principal } from './auth/principal.ts'
 import { ConnectorPids } from './connector-process/connector-pids.ts'
 import { UnconfirmedHosts } from './connectors/host-binding.ts'
+import { applyDashboardEdits as applyEdits, type DraftEdit } from './dashboards/draft-edits.ts'
 import { isWidget } from './dashboards/layout.ts'
 import type { QueryRewriteOptions, QueryRewriteVerification } from './dashboards/query-equivalence.ts'
 import type { QueryProfileSummary } from './dashboards/query-profile.ts'
@@ -271,6 +272,16 @@ export class Engine extends EngineProjectBase {
   async lintModelSql(principal: Principal, input: LintModelSqlInput): Promise<SqlLintWarning[]> {
     assertPermission(principal, 'read')
     return runLintModelSql(this.sqlLintEnv(), input)
+  }
+
+  async applyDashboardEdits(principal: Principal, id: string, edits: readonly DraftEdit[]) {
+    assertPermission(principal, 'edit')
+    const current = await this.dashboardDefinition(principal, id)
+    if (!current) {
+      const known = (await this.dashboardList(principal)).map((d) => d.id).join(', ') || 'none'
+      throw new Error(`Unknown dashboard "${id}". Dashboards: ${known}`)
+    }
+    return applyEdits(current, id, edits)
   }
 
   async lintDashboard(

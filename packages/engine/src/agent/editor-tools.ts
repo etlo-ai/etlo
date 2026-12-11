@@ -1,7 +1,12 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import type { Principal } from '../auth/principal.ts'
-import { type BlockInput, inferSqlClock, withInferredBlockClock } from '../workspace/dashboard-file.ts'
+import {
+  type BlockInput,
+  inferSqlClock,
+  stripRedundantBlockFilterMap,
+  withInferredBlockClock,
+} from '../workspace/dashboard-file.ts'
 import { blockChanges, blockShape, dashboardShape, filterShape } from '../workspace/dashboard-shape.ts'
 import type { DraftEdit } from '../dashboards/draft-edits.ts'
 import type { Engine } from '../engine.ts'
@@ -34,26 +39,26 @@ export function draftTools(engine: Engine, principal: Principal, draft: DraftSco
   }
   return {
     get_draft: tool({
-      description:
-        "Read the draft being edited, as the user's canvas shows it: its whole definition (filters and every block " +
-        "with its SQL and options) and each widget's problem, run with the filter values on screen.",
+      description: 'Read the live draft definition (filters, blocks) and widget errors.',
       inputSchema: z.object({}),
       execute: () => draftForAgent(engine, principal, editedDraft(draft)),
     }),
 
     add_block: tool({
       description:
-        'Add a widget or text block to the draft, before the block named in before, or last. Its query is run ' +
-        'first; on errors the draft stays as it was and the errors are returned.',
+        'Add a widget or text block (before id, or last); query runs first, nothing changes on error.',
       inputSchema: z.object({
         block: blockShape,
-        before: z
-          .string()
-          .optional()
-          .describe('The id of the block to put it before; leave out to add it last'),
+        before: z.string().optional().describe('Block id to insert before; omit for last'),
       }),
       execute: async ({ block, before }) => {
-        const added = withInferredBlockClock(toBlockDef(block))
+        const current = await engine
+          .dashboardDraft(principal, editedDraft(draft).dashboardId)
+          .catch(() => null)
+        const added = stripRedundantBlockFilterMap(
+          withInferredBlockClock(toBlockDef(block)),
+          current?.dashboard.filters,
+        )
         const result = await edit({ kind: 'add', block: added, before })
         return withBlockLint(result, added.id)
       },
@@ -61,9 +66,7 @@ export function draftTools(engine: Engine, principal: Principal, draft: DraftSco
 
     update_block: tool({
       description:
-        'Change fields of one block in the draft: set only those that change; null clears one (its default ' +
-        'applies). A widget stays a widget and text stays text, and the id stays. A widget is run with its ' +
-        'change first; on errors the draft stays as it was and the errors are returned.',
+        'Update changed fields on one block (null clears; "inherit" clears grain). Runs first; unchanged on error.',
       inputSchema: z.object({ id: z.string(), set: blockChanges }),
       execute: async ({ id, set }) => {
         const nextSet = await withInferredUpdateClock(engine, principal, draft, id, set)
