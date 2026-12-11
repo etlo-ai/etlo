@@ -29,6 +29,7 @@ import {
   checkWidgetHotJson,
   type WidgetTableUsage,
 } from './etlo-rules.ts'
+import { checkWidgetExplore } from './explore-rules.ts'
 import { checkMissingTableReference, checkRedundantCountDistinct } from './extra-rules.ts'
 import {
   checkClusteringFilterMismatch,
@@ -65,6 +66,10 @@ import {
   checkUnboundedChartRows,
   checkUnboundedTable,
 } from './widget-rules.ts'
+
+export interface LintDashboardOptions {
+  touchedWidgetIds?: ReadonlySet<string>
+}
 
 export {
   compileWidgetForProfile,
@@ -146,6 +151,7 @@ async function lintWidgetWithContext(
   ctx: LintSharedContext,
   filters: DashboardDef['filters'],
   widget: WidgetDef,
+  checkExplore = false,
 ): Promise<WidgetLintOutcome> {
   const where = `widget:${widget.id}`
   if (isMetricWidget(widget)) {
@@ -171,6 +177,9 @@ async function lintWidgetWithContext(
     ...runCoreQueryRules(parsed.statements, planJson, ctx, where),
     ...checkUnclusteredRangeFilter(planJson, parsed.statements, ctx.catalog, storage, where),
     ...checkMissingClock(parsed.statements, ctx.catalog, widget, where),
+    ...(checkExplore
+      ? checkWidgetExplore(parsed.statements, ctx.catalog, ctx.catalogEntries, widget, where)
+      : []),
     ...checkMissingTimeOrder(parsed.statements, widget, compiled.hasGrainPlaceholder, where),
     ...checkUnboundedTable(parsed.statements, ctx.catalog, widget, where, planJson),
     ...checkUnboundedChartRows(parsed.statements, ctx.catalog, widget, where, planJson),
@@ -339,7 +348,11 @@ function checkFilterOptionsPlaceholders(filters: DashboardDef['filters']): SqlLi
   return warnings
 }
 
-export async function lintDashboard(env: SqlLintEnv, dashboard: DashboardDef): Promise<SqlLintWarning[]> {
+export async function lintDashboard(
+  env: SqlLintEnv,
+  dashboard: DashboardDef,
+  options?: LintDashboardOptions,
+): Promise<SqlLintWarning[]> {
   try {
     const filterWarnings = [
       ...checkFilterOptionsPlaceholders(dashboard.filters),
@@ -355,7 +368,13 @@ export async function lintDashboard(env: SqlLintEnv, dashboard: DashboardDef): P
       dashboardDurationMap(env, dashboard.id),
     ])
     const outcomes = await mapConcurrent(widgets, WIDGET_LINT_CONCURRENCY, (widget) =>
-      lintWidgetWithContext(env, ctx, dashboard.filters, widget),
+      lintWidgetWithContext(
+        env,
+        ctx,
+        dashboard.filters,
+        widget,
+        options?.touchedWidgetIds?.has(widget.id) ?? false,
+      ),
     )
     const { usages, readerAsts } = collectDashboardReaders(dashboard.id, widgets, outcomes, metricAsts)
     const warnings = [
@@ -374,11 +393,18 @@ export async function lintWidgetBlock(
   env: SqlLintEnv,
   dashboard: DashboardDef,
   block: BlockDef,
+  options?: { checkExplore?: boolean },
 ): Promise<SqlLintWarning[]> {
   if (!isWidget(block)) return []
   try {
     const ctx = await loadLintSharedContext(env, false)
-    const outcome = await lintWidgetWithContext(env, ctx, dashboard.filters, block)
+    const outcome = await lintWidgetWithContext(
+      env,
+      ctx,
+      dashboard.filters,
+      block,
+      options?.checkExplore ?? false,
+    )
     return redactWarnings(env, outcome.warnings)
   } catch {
     return []

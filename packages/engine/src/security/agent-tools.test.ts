@@ -370,6 +370,29 @@ describe('sql-lint read-only, secret masking, and permission boundaries', () => 
     expect(JSON.stringify(dashOut.lintWarnings)).not.toContain(secret)
     expect(dashOut.lintWarnings?.[0]?.where).toContain('***')
 
+    const exploreWarnings = await maskedEngine.lintDashboard(
+      owner,
+      {
+        id: 'secret_board',
+        title: 'Board',
+        filters: [],
+        blocks: [
+          {
+            id: `w_${secret}`,
+            title: 'Secret chart',
+            type: 'bar',
+            x: 'id',
+            y: 'n',
+            sql: 'select id, count(*) as n from models.events group by 1',
+          },
+        ],
+      },
+      { touchedWidgetIds: new Set([`w_${secret}`]) },
+    )
+    expect(exploreWarnings.some((w) => w.code === 'missing-explore-rows')).toBe(true)
+    expect(JSON.stringify(exploreWarnings)).not.toContain(secret)
+    expect(JSON.stringify(exploreWarnings)).toContain('***')
+
     const sourcesDir = join(engine.root, 'sources')
     await chmod(sourcesDir, 0o000)
     try {
