@@ -326,7 +326,7 @@ describe("the desktop app's host", () => {
 
   test('is lent to its sidecar engine alone, never to a remote engine the app shows', () => {
     const links = sources().filter(({ text }) => text.includes('new HostLink('))
-    expect(links.map(({ name }) => name)).toEqual(['main.ts'])
+    expect(links.map(({ name }) => name)).toEqual(['app-boot.ts'])
     expect(links[0]?.text).toMatch(/new HostLink\(\{[^}]*engines: host\.sidecar,/)
     const remote = sources().find(({ name }) => name === 'remote-view.ts')
     expect(remote?.text).not.toMatch(/host-link|browser-host|HostLink/)

@@ -273,6 +273,13 @@ export const DIFF_TARGETS: readonly MutationTarget[] = [
     includeSqlDurability: false,
   },
   {
+    file: 'apps/desktop/electron/startup.ts',
+    group: 'security',
+    stage1: ['apps/desktop/electron/startup.test.ts'],
+    stage2: [],
+    includeSqlDurability: false,
+  },
+  {
     file: 'packages/engine/src/http/events-http.ts',
     group: 'security',
     stage1: ['packages/engine/src/http/events-hub.test.ts'],
