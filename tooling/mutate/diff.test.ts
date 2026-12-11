@@ -57,6 +57,7 @@ describe('unified diff parsing and high-stakes path filtering', () => {
   })
 
   test('matches high-stakes production paths and excludes tests, fixtures, migrations, and UI files', () => {
+    expect(isHighStakesPath('apps/desktop/electron/startup.ts')).toBe(true)
     expect(isHighStakesPath('packages/engine/src/auth/principal.ts')).toBe(true)
     expect(isHighStakesPath('./packages/engine/src/http/server.ts')).toBe(true)
     expect(isHighStakesPath('packages/engine/src/mcp/request-guard.ts')).toBe(true)

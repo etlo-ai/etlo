@@ -13,6 +13,13 @@ export type UpdateState =
   | { status: 'ready'; version: string }
   | { status: 'failed'; version: string }
 
+export interface UpdateController {
+  readonly enabled: boolean
+  checkNow: () => Promise<UpdateState>
+  installReady: () => boolean
+  onStateChange: (listener: (state: UpdateState) => void) => () => void
+}
+
 const CHECK_EVERY_MS = 10 * 60 * 1000
 const FIRST_CHECK_DELAY_MS = 10_000
 // electron-updater: on macOS quitAndInstall has Squirrel quit and install at once when Squirrel holds the update,
@@ -20,9 +27,10 @@ const FIRST_CHECK_DELAY_MS = 10_000
 const INSTALL_TIMEOUT_MS = 15_000
 
 let state: UpdateState = { status: 'idle' }
-let started = false
+let controller: UpdateController | undefined
 let manualCheck = false
 let updaterPromise: Promise<AppUpdater> | null = null
+const stateListeners = new Set<(state: UpdateState) => void>()
 
 function loadUpdater(): Promise<AppUpdater> {
   updaterPromise ??= import('electron-updater').then(({ autoUpdater }) => {
@@ -65,6 +73,13 @@ function loadUpdater(): Promise<AppUpdater> {
 function publish(next: UpdateState) {
   state = next
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send('etlo:update', state)
+  for (const listener of stateListeners) {
+    try {
+      listener(state)
+    } catch (error) {
+      console.error('Update listener failed:', error)
+    }
+  }
 }
 
 function dmgUrl(version: string) {
@@ -78,34 +93,55 @@ function canCheckForUpdates() {
   return app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
 }
 
-export function setupUpdates() {
-  if (started) return
-  started = true
+async function checkForUpdateNow(enabled: boolean): Promise<UpdateState> {
+  if (!enabled) return state
+  if (state.status === 'downloading' || state.status === 'ready' || state.status === 'checking') {
+    return state
+  }
+  manualCheck = true
+  publish({ status: 'checking' })
+  try {
+    const updater = await loadUpdater()
+    await updater.checkForUpdates()
+  } catch (error) {
+    if ((state as UpdateState).status === 'checking') {
+      const message = error instanceof Error ? error.message : String(error)
+      publish({ status: 'check-failed', message })
+    }
+  } finally {
+    manualCheck = false
+  }
+  return state
+}
+
+function installReadyUpdate(): boolean {
+  if (state.status !== 'ready') return false
+  const { version } = state
+  setImmediate(() => {
+    void loadUpdater().then((updater) => updater.quitAndInstall())
+  })
+  setTimeout(() => publish({ status: 'failed', version }), INSTALL_TIMEOUT_MS).unref()
+  return true
+}
+
+export function setupUpdates(): UpdateController {
+  if (controller) return controller
 
   const enabled = canCheckForUpdates()
   if (!enabled) state = { status: 'unavailable' }
 
+  controller = {
+    enabled,
+    checkNow: () => checkForUpdateNow(enabled),
+    installReady: installReadyUpdate,
+    onStateChange(listener) {
+      stateListeners.add(listener)
+      return () => void stateListeners.delete(listener)
+    },
+  }
+
   ipcMain.handle('etlo:update-state', () => state)
-  ipcMain.handle('etlo:update-check', async () => {
-    if (!enabled) return state
-    if (state.status === 'downloading' || state.status === 'ready' || state.status === 'checking') {
-      return state
-    }
-    manualCheck = true
-    publish({ status: 'checking' })
-    try {
-      const updater = await loadUpdater()
-      await updater.checkForUpdates()
-    } catch (error) {
-      if ((state as UpdateState).status === 'checking') {
-        const message = error instanceof Error ? error.message : String(error)
-        publish({ status: 'check-failed', message })
-      }
-    } finally {
-      manualCheck = false
-    }
-    return state
-  })
+  ipcMain.handle('etlo:update-check', () => checkForUpdateNow(enabled))
   ipcMain.on('etlo:update-install', (event) => {
     if (!BrowserWindow.fromWebContents(event.sender)) return
     if (state.status === 'failed') {
@@ -113,16 +149,11 @@ export function setupUpdates() {
       if (url) void shell.openExternal(url)
       return
     }
-    if (state.status !== 'ready') return
-    const { version } = state
-    setImmediate(() => {
-      void loadUpdater().then((updater) => updater.quitAndInstall())
-    })
-    setTimeout(() => publish({ status: 'failed', version }), INSTALL_TIMEOUT_MS).unref()
+    installReadyUpdate()
   })
 
   // electron-updater: defer loading until the first scheduled check so startup never parses it.
-  if (!enabled) return
+  if (!enabled) return controller
 
   const check = () => {
     if (state.status !== 'idle' && state.status !== 'up-to-date' && state.status !== 'check-failed') return
@@ -131,4 +162,5 @@ export function setupUpdates() {
   }
   setTimeout(check, FIRST_CHECK_DELAY_MS).unref()
   setInterval(check, CHECK_EVERY_MS).unref()
+  return controller
 }
