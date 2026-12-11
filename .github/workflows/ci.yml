@@ -199,7 +199,7 @@ jobs:
           '--path-ignore-patterns=**/*.live.test.ts'
           '--path-ignore-patterns=**/*.budget.test.ts'
           '--path-ignore-patterns=**/agent-scenarios/**'
-          apps/community apps/desktop/electron apps/desktop/scripts apps/desktop/shared apps/desktop/src tooling scripts
+          apps/community apps/desktop/electron apps/desktop/scripts apps/desktop/shared apps/desktop/src ./tooling/ ./scripts/
       - name: Run subprocess resource-budget probes
         run: bun run test:budgets
 
