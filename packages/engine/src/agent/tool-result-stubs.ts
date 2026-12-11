@@ -32,6 +32,7 @@ export const TOOL_STUB_ACCESS = {
   move_block: 'write',
   move_dashboard_to_folder: 'write',
   open_site: 'write',
+  patch_dashboard: 'write',
   propose_theme: 'write',
   query_metric: 'read',
   read_guide: 'read',

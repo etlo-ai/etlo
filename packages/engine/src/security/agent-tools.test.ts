@@ -51,6 +51,7 @@ const MEMBER_TOOLS = [
   'save_model',
   'delete_model',
   'save_dashboard',
+  'patch_dashboard',
   'delete_dashboard',
   'save_dashboard_folder',
   'move_dashboard_to_folder',

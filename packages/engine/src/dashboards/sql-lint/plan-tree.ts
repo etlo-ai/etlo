@@ -48,6 +48,31 @@ export function planCardinality(node: ExplainPlanNode): number | null {
   return null
 }
 
+const CARD_PASSTHROUGH_OPS = new Set(['PROJECTION', 'FILTER', 'ORDER_BY'])
+
+function unionCardinality(children: readonly ExplainPlanNode[]): number | null {
+  if (children.length === 0) return null
+  let total = 0
+  for (const child of children) {
+    const card = resolvedPlanCardinality(child)
+    if (card === null) return null
+    total += card
+  }
+  return total
+}
+
+export function resolvedPlanCardinality(node: ExplainPlanNode): number | null {
+  const direct = planCardinality(node)
+  if (direct !== null) return direct
+  if (node.name === 'DUMMY_SCAN' || node.name === 'UNGROUPED_AGGREGATE') return 1
+  if (node.name === 'EMPTY_RESULT') return 0
+  if (node.name === 'UNION') return unionCardinality(node.children)
+  if (CARD_PASSTHROUGH_OPS.has(node.name) && node.children.length === 1 && node.children[0]) {
+    return resolvedPlanCardinality(node.children[0])
+  }
+  return null
+}
+
 export function planExtraStrings(node: ExplainPlanNode, key: string): string[] {
   const raw = node.extra[key]
   if (typeof raw === 'string') return raw.trim() === '' ? [] : [raw]

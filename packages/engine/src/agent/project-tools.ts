@@ -14,6 +14,7 @@ import {
   modelNotesSchema,
   partitionBySchema,
 } from '../workspace/model-checks-file.ts'
+import { patchDashboardInputSchema, patchDashboardWithFeedback } from './dashboard-patch.ts'
 import { MAX_MODELS_PER_READ, readModels } from './model-reads.ts'
 import { namesOrNone } from './names.ts'
 import {
@@ -97,9 +98,52 @@ function blockOverview(block: BlockDef) {
   return { id: block.id, type: block.type, title: block.title }
 }
 
-function dashboardOverview({ id, title, filters, blocks }: DashboardDef) {
+const COMPACT_DASHBOARD_THRESHOLD = 5
+const MAX_BATCH_QUERIES = 6
+
+function dashboardOverview({ id, title, filters, blocks }: DashboardDef, compact: boolean) {
   const named = filters?.map((filter) => ({ id: filter.id, label: filter.label, type: filter.type }))
-  return { id, title, ...(named ? { filters: named } : {}), blocks: blocks.map(blockOverview) }
+  return {
+    id,
+    title,
+    ...(named ? { filters: named } : {}),
+    ...(compact ? { blockCount: blocks.length } : { blocks: blocks.map(blockOverview) }),
+  }
+}
+
+async function runSingleQuery(engine: Engine, principal: Principal, sql: string, maxRows?: number) {
+  const started = performance.now()
+  const result = await engine.query(principal, sql, maxRows ?? 50)
+  const durationMs = Math.round(performance.now() - started)
+  const [lintWarnings, profile] = await Promise.all([
+    engine.lintAdHocSql(principal, sql).catch(() => []),
+    durationMs >= SLOW_QUERY_PROFILE_MS
+      ? engine.profileSql(principal, sql, 3_000).catch(() => null)
+      : Promise.resolve(null),
+  ])
+  return {
+    columns: result.columns.map((c) => `${c.name} ${c.type}`),
+    rows: truncateCells(result.rows, 200, { nested: false }),
+    truncated: result.truncated,
+    durationMs,
+    ...(lintWarnings.length > 0 ? { lintWarnings } : {}),
+    ...(profile ? { profile } : {}),
+  }
+}
+
+function filterCatalog(
+  tables: Awaited<ReturnType<Engine['catalog']>>,
+  schema: string | undefined,
+  search: string | undefined,
+) {
+  const schemaPrefix = schema?.trim().toLowerCase()
+  const needle = search?.trim().toLowerCase()
+  return tables.filter((entry) => {
+    const name = entry.table.toLowerCase()
+    if (schemaPrefix && !name.startsWith(`${schemaPrefix}.`)) return false
+    if (needle && !name.includes(needle)) return false
+    return true
+  })
 }
 
 async function dashboardDefinition(engine: Engine, principal: Principal, id: string) {
@@ -126,37 +170,45 @@ export function projectTools(engine: Engine, principal: Principal) {
   const inTurn = { changes: engine.turnChanges }
   return {
     list_tables: tool({
-      description:
-        'List every table you can query (source tables and models) with row counts and column types.',
-      inputSchema: z.object({}),
-      execute: () => engine.catalog(principal),
+      description: 'List queryable tables with row counts and column types (optional schema/search filter).',
+      inputSchema: z.object({
+        schema: z.string().optional(),
+        search: z.string().optional(),
+      }),
+      execute: async ({ schema, search }) => filterCatalog(await engine.catalog(principal), schema, search),
     }),
 
     run_query: tool({
       description:
-        'Run one read-only DuckDB SELECT and return up to 100 rows. Use it to explore data, check join keys and verify numbers.',
+        'Run one (sql) or up to 6 (queries) read-only DuckDB SELECTs in parallel (<= 100 rows each). Batch independent exploratory queries.',
       inputSchema: z.object({
-        sql: z.string(),
+        sql: z.string().optional(),
         maxRows: z.number().int().min(1).max(100).optional(),
+        queries: z
+          .array(
+            z.object({
+              label: z.string().optional(),
+              sql: z.string(),
+              maxRows: z.number().int().min(1).max(100).optional(),
+            }),
+          )
+          .min(1)
+          .max(MAX_BATCH_QUERIES)
+          .optional(),
       }),
-      execute: async ({ sql, maxRows }) => {
-        const started = performance.now()
-        const result = await engine.query(principal, sql, maxRows ?? 50)
-        const durationMs = Math.round(performance.now() - started)
-        const [lintWarnings, profile] = await Promise.all([
-          engine.lintAdHocSql(principal, sql).catch(() => []),
-          durationMs >= SLOW_QUERY_PROFILE_MS
-            ? engine.profileSql(principal, sql, 3_000).catch(() => null)
-            : Promise.resolve(null),
-        ])
-        return {
-          columns: result.columns.map((c) => `${c.name} ${c.type}`),
-          rows: truncateCells(result.rows, 200, { nested: false }),
-          truncated: result.truncated,
-          durationMs,
-          ...(lintWarnings.length > 0 ? { lintWarnings } : {}),
-          ...(profile ? { profile } : {}),
+      execute: async ({ sql, maxRows, queries }) => {
+        if (queries !== undefined) {
+          if (sql !== undefined) throw new Error('Send either sql or queries, not both.')
+          const results = await Promise.all(
+            queries.map(async (item) => ({
+              ...(item.label ? { label: item.label } : {}),
+              ...(await runSingleQuery(engine, principal, item.sql, item.maxRows ?? maxRows)),
+            })),
+          )
+          return { results }
         }
+        if (sql === undefined) throw new Error('Send sql or queries.')
+        return runSingleQuery(engine, principal, sql, maxRows)
       },
     }),
 
@@ -212,7 +264,9 @@ export function projectTools(engine: Engine, principal: Principal) {
           ),
           metrics: metricFiles.metrics.map(metricOverview),
           ...(metricFiles.unreadable.length > 0 ? { unreadableMetrics: metricFiles.unreadable } : {}),
-          dashboards: dashboards.map(dashboardOverview),
+          dashboards: dashboards.map((dashboard) =>
+            dashboardOverview(dashboard, dashboards.length > COMPACT_DASHBOARD_THRESHOLD),
+          ),
           dashboardFolders,
         }
       },
@@ -306,10 +360,16 @@ export function projectTools(engine: Engine, principal: Principal) {
 
     save_dashboard: tool({
       description:
-        'Create or replace a whole dashboard. To change one, read it with get_dashboard and send it complete with ' +
-        'your change. Every widget query is run first; if any fails, nothing is saved and the errors are returned.',
+        'Create a new dashboard or replace one whole. For targeted edits to an existing dashboard, prefer patch_dashboard instead. Every widget query is run first; if any fails, nothing is saved and the errors are returned.',
       inputSchema: dashboardShape,
       execute: (dashboard) => saveDashboardWithFeedback(engine, principal, inTurn, dashboard),
+    }),
+
+    patch_dashboard: tool({
+      description:
+        'Patch an existing dashboard atomically (same block/filter shapes as save_dashboard; updateBlocks sends only changed fields, null clears, "inherit" clears grain). Read with get_dashboard first; nothing saves on error.',
+      inputSchema: patchDashboardInputSchema,
+      execute: (input) => patchDashboardWithFeedback(engine, principal, inTurn, input),
     }),
 
     delete_dashboard: tool({

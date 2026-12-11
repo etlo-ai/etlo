@@ -373,3 +373,102 @@ test('save_dashboard scopes missing-explore-rows and missing-explore-breakdowns 
   )
   expect(exploreWarnings.some((w) => w.where === 'widget:legacy_bar')).toBe(false)
 })
+
+test('patch_dashboard applies atomic partial updates, strips redundant filterMap, and scopes explore lints', async () => {
+  const { model, prompts } = scriptedModel([
+    step({
+      tool: 'patch_dashboard',
+      input: {
+        id: 'sales',
+        set: { title: 'Sales Pipeline v2' },
+        updateBlocks: [{ id: 'open_pipeline', set: { title: 'Open Pipeline Updated' } }],
+        addBlocks: [
+          {
+            block: {
+              id: 'metric_auto_strip',
+              type: 'kpi',
+              title: 'Total Deals',
+              metric: 'deal_total',
+              filterMap: { owner: 'owner' },
+            },
+          },
+        ],
+      },
+    }),
+    step({ text: 'Patched.' }),
+  ])
+  const agentEngine = await demoEngine({ languageModel: async () => model })
+  const deals = (await agentEngine.modelList(owner)).find((item) => item.name === 'deals')
+  expect(deals).toBeDefined()
+  await agentEngine.saveModel(owner, 'deals', deals?.sql ?? '', {
+    timeColumn: 'created_at',
+    dimensions: { owner: { label: 'Owner' } },
+    checks: [{ id: 'uniq_id', kind: 'unique', columns: ['id'], onFail: 'block' }],
+  })
+  await agentEngine.saveMetric(owner, {
+    id: 'deal_total',
+    label: 'Deal Total',
+    model: 'deals',
+    sql: 'sum(amount)',
+  })
+
+  await converse(agentEngine, { messages: [user('Patch sales dashboard')] })
+
+  const out = toolOutput(prompts[1], 'patch_dashboard').value as {
+    saved: boolean
+    lintWarnings?: { code: string }[]
+  }
+  expect(out.saved).toBe(true)
+  expect((out.lintWarnings ?? []).some((w) => w.code === 'redundant-filter-map')).toBe(false)
+  expect((out.lintWarnings ?? []).some((w) => w.code.startsWith('missing-explore-'))).toBe(false)
+  const saved = await agentEngine.dashboardDefinition(owner, 'sales')
+  expect(saved?.title).toBe('Sales Pipeline v2')
+  const updated = saved?.blocks.find((b) => b.id === 'open_pipeline')
+  expect(updated && updated.type !== 'text' ? updated.title : undefined).toBe('Open Pipeline Updated')
+  const added = saved?.blocks.find((b) => b.id === 'metric_auto_strip')
+  expect(added && added.type !== 'text' ? added.filterMap : undefined).toBeUndefined()
+})
+
+test('run_query executes parallel batches and list_tables supports schema/search filters, while get_project compacts >5 dashboards', async () => {
+  const { model, prompts } = scriptedModel([
+    step({ tool: 'list_tables', input: { schema: 'models', search: 'deal' } }),
+    step({
+      tool: 'run_query',
+      input: {
+        queries: [
+          { label: 'deals_count', sql: 'select count(*) as n from models.deals' },
+          { label: 'owners_count', sql: 'select count(distinct owner) as n from models.deals' },
+        ],
+      },
+    }),
+    step({ tool: 'get_project', input: {} }),
+    step({ text: 'Done.' }),
+  ])
+  const engine = await demoEngine({ languageModel: async () => model })
+  for (let i = 1; i <= 5; i++) {
+    await engine.saveDashboard(owner, {
+      id: `extra_${i}`,
+      title: `Extra ${i}`,
+      blocks: [{ id: 'b1', type: 'text', markdown: 'hi' }],
+    })
+  }
+
+  await converse(engine, { messages: [user('Check tables and project')] })
+
+  const tables = toolOutput(prompts[1], 'list_tables').value as { table: string }[]
+  expect(tables.map((t) => t.table)).toEqual(['models.deals'])
+
+  const batch = toolOutput(prompts[2], 'run_query').value as {
+    results: { label?: string; rows: unknown[] }[]
+  }
+  expect(batch.results.map((r) => r.label)).toEqual(['deals_count', 'owners_count'])
+  expect(batch.results.every((r) => r.rows.length === 1)).toBe(true)
+
+  const project = toolOutput(prompts[3], 'get_project').value as {
+    dashboards: { id: string; blockCount?: number; blocks?: unknown[] }[]
+  }
+  expect(project.dashboards.length).toBeGreaterThan(5)
+  expect(project.dashboards.every((d) => typeof d.blockCount === 'number' && d.blocks === undefined)).toBe(
+    true,
+  )
+})

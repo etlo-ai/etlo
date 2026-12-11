@@ -87,8 +87,10 @@ export function withContexts(
   messages: AgentUIMessage[],
   request: TurnRequestContext,
   stored: AgentUIMessage[],
+  workspaceSnapshot?: string,
 ): AgentUIMessage[] {
   const storedContexts = new Map(stored.map((message) => [message.id, message.metadata?.context]))
+  const storedWorkspaces = new Map(stored.map((message) => [message.id, message.metadata?.workspace]))
   const latestIndex = latestUserIndex(messages)
   const latest = requestContext(
     request,
@@ -97,8 +99,16 @@ export function withContexts(
   return messages.map((message, index) => {
     if (message.role !== 'user') return message
     const context = index === latestIndex ? latest : storedContexts.get(message.id)
-    const { context: _sent, ...metadata } = message.metadata ?? {}
-    return { ...message, metadata: context ? { ...metadata, context } : metadata }
+    const workspace = index === latestIndex ? workspaceSnapshot : storedWorkspaces.get(message.id)
+    const { context: _sent, workspace: _ws, ...metadata } = message.metadata ?? {}
+    return {
+      ...message,
+      metadata: {
+        ...metadata,
+        ...(context ? { context } : {}),
+        ...(workspace ? { workspace } : {}),
+      },
+    }
   })
 }
 
@@ -114,16 +124,13 @@ export function latestUserIndex(messages: AgentUIMessage[]) {
   return messages.findLastIndex((message) => message.role === 'user')
 }
 
-export function userText(message: AgentUIMessage) {
+export function userText(message: AgentUIMessage, options?: { includeWorkspace?: boolean }) {
   const typed = message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : []))
-  const note = contextNote(message)
+  const note = contextNote(message, options?.includeWorkspace ?? true)
   return (note ? [note, ...typed] : typed).join('\n')
 }
 
-function contextNote(message: AgentUIMessage) {
-  if (message.role !== 'user') return undefined
-  const context = message.metadata?.context
-  if (!context) return undefined
+function contextBlock(context: MessageContext) {
   const lines = context.explore
     ? exploreViewLines(context.dashboardId, context.explore)
     : [contextLine(context)]
@@ -131,6 +138,15 @@ function contextNote(message: AgentUIMessage) {
     lines.push(`The draft as this message was sent:\n${JSON.stringify(context.editor.draft)}`)
   }
   return ['<context>', ...lines, '</context>'].join('\n')
+}
+
+function contextNote(message: AgentUIMessage, includeWorkspace = true) {
+  if (message.role !== 'user') return undefined
+  const blocks: string[] = []
+  const workspace = includeWorkspace ? message.metadata?.workspace : undefined
+  if (workspace) blocks.push(['<workspace>', workspace, '</workspace>'].join('\n'))
+  if (message.metadata?.context) blocks.push(contextBlock(message.metadata.context))
+  return blocks.length > 0 ? blocks.join('\n') : undefined
 }
 
 function contextLine({ dashboardId, editor }: MessageContext) {

@@ -19,7 +19,7 @@ export function projectContextSection(context: ProjectContext | undefined): stri
 
 export const HOW_TO_WORK = `Workflow:
 - Inspect tables/grain/join uniqueness first; when investigating an anomaly or rumor, drill down to the finest relevant dimension (e.g. country, promo code, SKU) before concluding.
-- Read dashboards with get_dashboard before saving edits; check get_lineage before renaming/dropping columns; check valueChanges on every save and repair failures or unintended diffs in the same turn. Use verify_query_rewrite to prove SQL optimizations.
+- Read dashboards with get_dashboard before saving edits (skip if you already saved it this turn); use patch_dashboard (not full save_dashboard) for targeted edits to an existing dashboard; check get_lineage before renaming/dropping columns; check valueChanges on every save and repair failures or unintended diffs in the same turn. Use verify_query_rewrite to prove SQL optimizations.
 - Answer pure questions from queries; don't add dashboards/widgets or change sidebar folders unless asked.`
 
 export const METRICS = `Metrics & dimensions:

@@ -230,3 +230,20 @@ function checkedTitle(title: string) {
   if (problem !== null) throw new Error(problem)
   return title.trim()
 }
+
+export function applyDashboardEdits(
+  current: DashboardDef,
+  id: string,
+  edits: readonly DraftEdit[],
+): DashboardDef {
+  let next = current
+  for (const edit of edits) {
+    try {
+      next = applyDraftEdit(next, edit).definition
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(message.replace(/^The draft\b/, `Dashboard "${id}"`), { cause: error })
+    }
+  }
+  return next
+}

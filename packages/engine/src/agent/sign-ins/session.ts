@@ -88,7 +88,7 @@ function latestUserText(turn: OpeningTurn) {
 
 function messageLines(message: AgentUIMessage): string[] {
   if (message.role === 'user') {
-    const text = userText(message)
+    const text = userText(message, { includeWorkspace: false })
     return text.trim() === '' ? [] : [`User: ${text}`]
   }
   return message.parts.flatMap((part): string[] => {
