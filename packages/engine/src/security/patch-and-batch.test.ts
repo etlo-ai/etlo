@@ -81,4 +81,20 @@ describe('patch_dashboard and run_query batch security boundaries', () => {
     })
     expect(failedClosed).toBeUndefined()
   })
+
+  test('buildWorkspaceSnapshot keeps models, metrics, source tables, and dashboards balanced in large workspaces', async () => {
+    const engine = await demoEngine()
+    for (let i = 1; i <= 15; i++) {
+      await engine.saveModel(owner, `m_${String(i).padStart(2, '0')}_wide`, 'select * from models.deals')
+    }
+    await engine.saveModel(owner, 'z_orders', 'select * from models.deals')
+
+    const snap = await buildWorkspaceSnapshot(engine, owner, async (texts) => texts)
+    expect(snap).toBeDefined()
+    expect(snap).toContain('models.z_orders')
+    expect(snap).toContain('Metrics:')
+    expect(snap).toContain('Source tables:')
+    expect(snap).toContain('Dashboards:')
+    expect(snap).not.toContain('cols:')
+  })
 })
