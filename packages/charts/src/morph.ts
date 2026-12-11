@@ -168,6 +168,50 @@ export function compactLinePoints(
   return out
 }
 
+function pushCompletedRun(runs: PlotPoint[][], current: PlotPoint[]): number {
+  if (current.length < 2) return 0
+  runs.push(current)
+  return current.length
+}
+
+export function compactLineRuns(
+  points: readonly (PlotPoint | null)[],
+  connectNulls: boolean,
+): PlotPoint[][] | null {
+  if (connectNulls) {
+    const connected = compactLinePoints(points, true)
+    return connected ? [connected] : null
+  }
+  const runs: PlotPoint[][] = []
+  let current: PlotPoint[] = []
+  let total = 0
+  for (const pt of points) {
+    if (pt === null) {
+      total += pushCompletedRun(runs, current)
+      current = []
+      continue
+    }
+    current.push(pt)
+  }
+  total += pushCompletedRun(runs, current)
+  if (runs.length === 0 || total > MAX_MORPH_POINTS) return null
+  return runs
+}
+
+export function lineRunsNearlyEqual(
+  a: readonly (readonly PlotPoint[])[],
+  b: readonly (readonly PlotPoint[])[],
+  epsilon = 0.05,
+): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    const ra = a[i]
+    const rb = b[i]
+    if (!ra || !rb || !pointsNearlyEqual(ra, rb, epsilon)) return false
+  }
+  return true
+}
+
 function hasAreaNullGap(
   topPoints: readonly (PlotPoint | null)[],
   basePoints: readonly (PlotPoint | null)[],
@@ -206,6 +250,13 @@ export function collapseLineToBaseline(points: readonly PlotPoint[], baselineY: 
   return points.map((pt) => ({ x: pt.x, y: baselineY }))
 }
 
+export function collapseLineRunsToBaseline(
+  runs: readonly (readonly PlotPoint[])[],
+  baselineY: number,
+): PlotPoint[][] {
+  return runs.map((run) => collapseLineToBaseline(run, baselineY))
+}
+
 export function collapseAreaToBase(geometry: AreaMorphGeometry, baselineY?: number): AreaMorphGeometry {
   if (baselineY !== undefined) {
     return {
@@ -226,6 +277,36 @@ export function interpolateLinePath(
   curve: ChartCurve,
 ): string {
   return curveRunPath(interpolatePoints(from, to, t), curve, true)
+}
+
+function interpolateToRunFromFlat(
+  flatFrom: readonly PlotPoint[],
+  toRun: readonly PlotPoint[],
+  t: number,
+): PlotPoint[] {
+  if (isMonotonicX(flatFrom) && isMonotonicX(toRun)) {
+    const aligned = alignPointsToTargetX(flatFrom, toRun)
+    if (t <= 0) return aligned
+    if (t >= 1) return toRun.map((p) => ({ x: p.x, y: p.y }))
+    return lerpPairs(aligned, toRun, t)
+  }
+  return interpolatePoints(flatFrom, toRun, t)
+}
+
+export function interpolateLineRuns(
+  from: readonly (readonly PlotPoint[])[],
+  to: readonly (readonly PlotPoint[])[],
+  t: number,
+  curve: ChartCurve,
+): { runs: PlotPoint[][]; path: string } {
+  const flatFrom = from.length === to.length ? null : from.flat()
+  const runs = to.map((toRun, i) =>
+    flatFrom !== null
+      ? interpolateToRunFromFlat(flatFrom, toRun, t)
+      : interpolatePoints(from[i] ?? [], toRun, t),
+  )
+  const path = runs.map((run) => curveRunPath(run, curve, true)).join('')
+  return { runs, path }
 }
 
 export function interpolateAreaGeometry(

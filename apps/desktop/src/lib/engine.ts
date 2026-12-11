@@ -243,8 +243,58 @@ export const client = {
       call('POST /api/metrics/:id/explore', [id], cut),
     exploreRows: (id: string, input: RouteInput<'POST /api/metrics/:id/explore/rows'>) =>
       call('POST /api/metrics/:id/explore/rows', [id], input),
-    query: (id: string, input: RouteInput<'POST /api/metrics/:id/query'>) =>
-      call('POST /api/metrics/:id/query', [id], input),
+    queryBatch: (queries: RouteInput<'POST /api/metrics/query-batch'>['queries']) =>
+      call('POST /api/metrics/query-batch', [], { queries }),
+    query: (() => {
+      type QueryIn = RouteInput<'POST /api/metrics/:id/query'>
+      type QueryOut = RouteOutput<'POST /api/metrics/:id/query'>
+      interface Pending {
+        id: string
+        input: QueryIn
+        resolve: (value: QueryOut) => void
+        reject: (error: unknown) => void
+      }
+      const MAX_BATCH = 64
+      let queue: Pending[] = []
+      let scheduled = false
+      const flush = () => {
+        scheduled = false
+        const taken = queue
+        queue = []
+        if (taken.length === 0) return
+        const [only] = taken
+        if (taken.length === 1 && only) {
+          void call('POST /api/metrics/:id/query', [only.id], only.input).then(only.resolve, only.reject)
+          return
+        }
+        for (let offset = 0; offset < taken.length; offset += MAX_BATCH) {
+          const slice = taken.slice(offset, offset + MAX_BATCH)
+          void call('POST /api/metrics/query-batch', [], {
+            queries: slice.map((item) => ({ ...item.input, metric: item.id })),
+          }).then(
+            ({ results }) => {
+              for (const [idx, item] of slice.entries()) {
+                const outcome = results[idx]
+                if (!outcome) item.reject(new Error('Missing metric batch result'))
+                else if (outcome.ok) item.resolve(outcome.result)
+                else item.reject(new EngineError(outcome.error, outcome.status))
+              }
+            },
+            (error) => {
+              for (const item of slice) item.reject(error)
+            },
+          )
+        }
+      }
+      return (id: string, input: QueryIn): Promise<QueryOut> =>
+        new Promise<QueryOut>((resolve, reject) => {
+          queue.push({ id, input, resolve, reject })
+          if (!scheduled) {
+            scheduled = true
+            queueMicrotask(flush)
+          }
+        })
+    })(),
   },
   query: (sql: string, input: BrowseInput) => call('POST /api/query', [], { sql, ...input }),
   lintQuery: (sql: string) => call('POST /api/query/lint', [], { sql }),

@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from '@duckdb/node-api'
-import { STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
+import { ROLLUP_SCHEMA, STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
 import { STAGED_TABLES_FILTER } from './model-staging.ts'
 import { literal, qualified } from './sql.ts'
 
@@ -22,7 +22,7 @@ interface ValidatedTable {
   sortableColumns: string[]
 }
 
-const INTERNAL_SCHEMAS = [SYNC_SCHEMA, STAGE_SCHEMA, 'information_schema', 'pg_catalog']
+const INTERNAL_SCHEMAS = [SYNC_SCHEMA, STAGE_SCHEMA, ROLLUP_SCHEMA, 'information_schema', 'pg_catalog']
 const SORTABLE_EXACT_TYPES = new Set(['DATE', 'BIGINT', 'INTEGER', 'VARCHAR'])
 
 function isSortableType(dataType: string): boolean {

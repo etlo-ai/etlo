@@ -84,6 +84,22 @@ const META_SCHEMA = `
     last_used_at text,
     revoked_at text);
   create index if not exists access_tokens_creator on access_tokens (creator_id, created_at);
+  create table if not exists metric_rollups (
+    key text primary key,
+    model text not null,
+    time_column text not null,
+    cube_kind text not null,
+    table_name text not null,
+    model_revision integer not null,
+    model_fingerprint text not null,
+    timezone text not null,
+    spec_hash text not null,
+    status text not null,
+    skip_reason text,
+    dimensions_json text not null,
+    metrics_json text not null,
+    row_count integer not null,
+    built_at text not null);
 `
 
 interface AddedColumn {

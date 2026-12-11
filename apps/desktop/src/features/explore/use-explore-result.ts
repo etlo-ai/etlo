@@ -63,7 +63,7 @@ function initialExploreOffer(widget: WidgetDef, filters: readonly DashboardFilte
   return {
     filters,
     breakdowns: isMetric ? undefined : (widget.breakdowns ?? []).map((entry) => entry.column),
-    ownBreakdown: isMetric ? (widget.breakdown ?? null) : ownBreakdown(widget),
+    ownBreakdown: ownBreakdown(widget),
     rowsColumns: undefined,
     types: undefined,
   }

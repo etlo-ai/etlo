@@ -85,6 +85,7 @@ export interface RunWarehouseCompactionOptions {
 export const DEFAULT_COMPACTION_THRESHOLDS: CompactionThresholds = {
   minFreeRatio: 0.35,
   minReclaimableBytes: 64 * 1024 * 1024,
+  minAbsoluteFreeBytes: 512 * 1024 * 1024,
 }
 
 const COMPACT_SOURCE_CATALOG = '__etlo_src'
@@ -141,11 +142,12 @@ export function needsCompaction(
   usage: WarehouseStorageUsage,
   thresholds: CompactionThresholds = DEFAULT_COMPACTION_THRESHOLDS,
 ): boolean {
-  return (
-    usage.totalBlocks > 0 &&
-    usage.freeRatio > thresholds.minFreeRatio &&
-    usage.freeBytes > thresholds.minReclaimableBytes
-  )
+  if (usage.totalBlocks <= 0) return false
+  const meetsRatio =
+    usage.freeRatio > thresholds.minFreeRatio && usage.freeBytes > thresholds.minReclaimableBytes
+  const meetsAbsolute =
+    thresholds.minAbsoluteFreeBytes !== undefined && usage.freeBytes >= thresholds.minAbsoluteFreeBytes
+  return meetsRatio || meetsAbsolute
 }
 
 export async function readStorageUsage(conn: DuckDBConnection): Promise<WarehouseStorageUsage> {

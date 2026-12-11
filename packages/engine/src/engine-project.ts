@@ -49,15 +49,19 @@ interface ReadOnlyQueryOptions {
 export const undoTargetSchema = z.union([z.object({ id: z.string() }), z.object({ turnId: z.string() })])
 
 export function undoPermission(paths: string[]) {
-  const managed = paths.some((path) => path.startsWith('sources/') || path.startsWith('connectors/'))
-  return managed ? 'manage' : 'edit'
+  return paths.some((p) => p.startsWith('sources/') || p.startsWith('connectors/')) ? 'manage' : 'edit'
 }
 
 export class EngineProjectBase extends EngineSyncBase {
-  async catalog(principal: Principal) {
+  async catalog(principal: Principal, options?: { profiles?: boolean }) {
     assertPermission(principal, 'read')
     await this.parts.catchUp.waitForInterrupted()
-    return browse.catalog(this.db, this.meta)
+    const { maskAll: mask, maskAllFingerprint: maskFingerprint } = this.parts
+    return browse.catalog(
+      this.db,
+      this.meta,
+      options?.profiles ? { profiles: { mask, maskFingerprint } } : undefined,
+    )
   }
 
   async schema(principal: Principal) {
@@ -513,11 +517,11 @@ export class EngineProjectBase extends EngineSyncBase {
       this.workspace.dashboardFolders(),
     ])
     const sourcesByDashboard = await this.dashboardRuntime.dashboardSourcesById(files.dashboards, knownTables)
-    const summaries: DashboardSummary[] = files.dashboards.map((dashboard) => ({
+    const summaries = files.dashboards.map((dashboard) => ({
       id: dashboard.id,
       title: dashboard.title,
       sources: sourcesByDashboard.get(dashboard.id) ?? [],
-      problem: null,
+      problem: null as string | null,
     }))
     return {
       workspace: this.workspace.root,
@@ -530,13 +534,6 @@ export class EngineProjectBase extends EngineSyncBase {
   }
 }
 
-interface DashboardSummary {
-  id: string
-  title: string
-  sources: string[]
-  problem: string | null
-}
-
-function unreadableSummary({ id, problem }: UnreadableDashboard): DashboardSummary {
-  return { id, title: id, sources: [], problem }
+function unreadableSummary({ id, problem }: UnreadableDashboard) {
+  return { id, title: id, sources: [] as string[], problem: problem as string | null }
 }

@@ -20,7 +20,7 @@ import {
   type WidgetDef,
 } from '../shared/types.ts'
 import type { WidgetMetricDetails } from '../shared/metrics.ts'
-import type { MetricResolutionContext } from '../metrics/index.ts'
+import { selectCompiled, type MetricResolutionContext } from '../metrics/index.ts'
 import {
   compileAnyWidget,
   compileWidgetCut,
@@ -341,7 +341,7 @@ async function emptyFiltersProblem(
   )
   if (empty.sql === withDefaults.sql) return null
   try {
-    return widgetProblem(effectiveWidget(resolved), await db.select(empty.sql, MAX_WIDGET_ROWS, empty.params))
+    return widgetProblem(effectiveWidget(resolved), await selectCompiled(db, empty, MAX_WIDGET_ROWS))
   } catch (error) {
     return `With optional filters empty: ${(error as Error).message}`
   }

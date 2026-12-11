@@ -17,7 +17,8 @@ import {
   snapshotAllDashboards,
   upstreamSourcesOf,
 } from './dashboard-deps.ts'
-import { planDashboardStream } from './dashboard-stream.ts'
+import { DashboardPrewarmer, DEFAULT_PREWARM_DELAY_MS, prewarmTargetKey } from './dashboard-prewarm.ts'
+import { type DashboardStreamTailFrame, planDashboardStream } from './dashboard-stream.ts'
 import { cachedWidgets, checkDashboard, computeWidgets, type CheckDashboardOptions } from './dashboards.ts'
 import { exploreWidget, type ExploreInput } from './explore-result.ts'
 import { dashboardFilterCapabilities } from './filter-capabilities.ts'
@@ -49,6 +50,7 @@ export interface DashboardRuntimeOptions {
   emit: (event: EngineEvent) => void
   catchUp: ProjectCatchUp
   loadMetrics: () => Promise<MetricResolutionContext>
+  prewarmDelayMs?: number | null
 }
 
 export class DashboardRuntime {
@@ -67,6 +69,7 @@ export class DashboardRuntime {
   private readonly emit: (event: EngineEvent) => void
   private readonly catchUp: ProjectCatchUp
   private readonly loadMetrics: () => Promise<MetricResolutionContext>
+  private readonly prewarmer: DashboardPrewarmer
 
   constructor(options: DashboardRuntimeOptions) {
     this.workspace = options.workspace
@@ -80,6 +83,19 @@ export class DashboardRuntime {
     this.emit = options.emit
     this.catchUp = options.catchUp
     this.loadMetrics = options.loadMetrics
+    this.prewarmer = new DashboardPrewarmer({
+      db: this.db,
+      cache: this.cache,
+      streamCache: this.streamCache,
+      revisions: this.revisions,
+      clock: this.clock,
+      models: this.models,
+      metricContextForDashboard: (dashboard) => this.metricContextForDashboard(dashboard),
+      streamSnapshotKey: (dashboard, values, tag) => this.streamSnapshotKey(dashboard, values, tag),
+      isBusy: () => this.isBusy,
+      isClosing: () => this.closing,
+      delayMs: options.prewarmDelayMs === undefined ? DEFAULT_PREWARM_DELAY_MS : options.prewarmDelayMs,
+    })
   }
 
   metricContext(): Promise<MetricResolutionContext> {
@@ -141,6 +157,7 @@ export class DashboardRuntime {
     before?: ProjectSnapshot,
     changedPaths?: readonly string[],
   ): Promise<SnapshotTaken> {
+    this.prewarmer.cancel()
     if (this.closing) return { kind: 'engine-closing' }
     const computing = this.everyWidget(statuses, before, changedPaths)
     this.computing.add(computing)
@@ -194,6 +211,7 @@ export class DashboardRuntime {
   }
 
   private async readDashboardState(dashboard: DashboardDef, values?: FilterValues, scope?: WidgetScope) {
+    this.prewarmer.cancel(prewarmTargetKey(dashboard.id, values ?? {}))
     const settled = this.models.settledStateWhenBusy()
     if (settled !== null) {
       const metrics = await this.metricContextForDashboard(dashboard)
@@ -255,6 +273,7 @@ export class DashboardRuntime {
         async () => metrics?.metricsById ?? new Map(),
       ),
     ])
+    this.prewarmer.schedule(dashboard, values, this.mask)
     return { widgets, dependencies, filterCapabilities: dashboardFilterCapabilities(dashboard) }
   }
 
@@ -362,6 +381,7 @@ export class DashboardRuntime {
     known: Readonly<Record<string, string>>,
     mask: MaskSecrets,
   ) {
+    this.prewarmer.cancel(prewarmTargetKey(dashboard.id, values))
     const settled = this.models.settledStateWhenBusy()
     if (settled !== null) {
       const fromSettled = await this.planSettledStream(settled, dashboard, values, priority, known, mask)
@@ -371,7 +391,10 @@ export class DashboardRuntime {
     await this.models.buildModels()
     const liveKey = await this.streamSnapshotKey(dashboard, values, `live:${this.revisions.version}`)
     const cachedLive = this.streamPlanFromSnapshot(this.streamCache.getSnapshot(liveKey), known)
-    if (cachedLive !== null) return cachedLive
+    if (cachedLive !== null) {
+      this.prewarmer.schedule(dashboard, values, mask)
+      return cachedLive
+    }
     const [{ revisions, fingerprints }, metrics] = await Promise.all([
       this.revisions.snapshot(),
       this.metricContextForDashboard(dashboard),
@@ -388,7 +411,20 @@ export class DashboardRuntime {
       ),
     ])
     const snapshotKey = this.cacheFrame0IfComplete(liveKey, plan, dependencies, known)
-    return { ...plan, dependencies, snapshotKey }
+    if (plan.pendingCount === 0) {
+      this.prewarmer.schedule(dashboard, values, mask)
+      return { ...plan, dependencies, snapshotKey }
+    }
+    const baseStream = plan.stream
+    return {
+      ...plan,
+      dependencies,
+      snapshotKey,
+      stream: async (onFrame: (frame: DashboardStreamTailFrame) => void, signal?: AbortSignal) => {
+        await baseStream(onFrame, signal)
+        if (!signal?.aborted) this.prewarmer.schedule(dashboard, values, mask)
+      },
+    }
   }
 
   async exploreWidget(
@@ -397,6 +433,7 @@ export class DashboardRuntime {
     input: ExploreInput,
     providedMetrics?: MetricResolutionContext,
   ) {
+    this.prewarmer.cancel()
     const settled = this.models.settledStateWhenBusy()
     if (settled === null) {
       await this.catchUp.waitForInterrupted()
@@ -436,6 +473,7 @@ export class DashboardRuntime {
   }
 
   forgetWidgets(target: ForgetTarget) {
+    this.prewarmer.cancel()
     this.streamCache.clear()
     return this.cache.forget(target)
   }
@@ -510,6 +548,7 @@ export class DashboardRuntime {
 
   async close() {
     this.closing = true
+    await this.prewarmer.close()
     await this.models.close()
     await Promise.allSettled(this.computing)
   }

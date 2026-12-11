@@ -427,3 +427,17 @@ export function checkBareFilterPlaceholder(
     },
   ]
 }
+
+const TABULAR_WIDGET_TYPES = new Set(['table', 'pivot', 'cohort'])
+
+export function checkShortTableHeight(widget: WidgetDef, where: string): SqlLintWarning[] {
+  if (!TABULAR_WIDGET_TYPES.has(widget.type) || widget.height !== 'short') return []
+  return [
+    {
+      code: 'short-table-height',
+      where,
+      message: `${widget.type[0]?.toUpperCase() ?? ''}${widget.type.slice(1)} widget "${widget.id}" uses height: "short", which clips tabular bodies to ~1 visible row.`,
+      fix: 'Use height: "medium" for compact 3–6 row tables or height: "tall" (the default) for larger tables.',
+    },
+  ]
+}

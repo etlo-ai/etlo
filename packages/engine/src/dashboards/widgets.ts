@@ -5,6 +5,7 @@ import { VARIANT_MARK, type WidgetCacheStore } from '../db/meta/index.ts'
 import { hashKey, hashKeyKeepingUtcKeys } from '../db/revisions.ts'
 import { astTableDependenciesForRevisions } from '../db/sql-ast.ts'
 import type { Warehouse } from '../db/warehouse.ts'
+import { selectCompiled } from '../metrics/index.ts'
 import type { RunMoment } from '../shared/clock.ts'
 import { AbortableSingleflight } from '../shared/singleflight.ts'
 import type { QueryResult, WidgetDef } from '../shared/types.ts'
@@ -318,7 +319,7 @@ export class WidgetCache {
     const { dependencies, shaping, key } = resolved
     const started = performance.now()
     const definedAtSelect = this.localTime()
-    const { truncated: _, ...selected } = await this.db.select(query.sql, MAX_WIDGET_ROWS, query.params)
+    const { truncated: _, ...selected } = await selectCompiled(this.db, query, MAX_WIDGET_ROWS)
     const durationMs = Math.round(performance.now() - started)
     const canCache = this.isLocalTimeStable(definedAtSelect, moment.timezone, moment.weekStart)
     const problem = await validate(selected)
@@ -543,7 +544,7 @@ export class WidgetCache {
     const started = performance.now()
     const definedAtSelect = this.localTime()
     try {
-      const { truncated: _, ...selected } = await this.db.select(query.sql, maxRows, query.params, signal)
+      const { truncated: _, ...selected } = await selectCompiled(this.db, query, maxRows, signal)
       if (signal.aborted) return { kind: 'aborted' }
       const result = shape(selected)
       const durationMs = Math.round(performance.now() - started)

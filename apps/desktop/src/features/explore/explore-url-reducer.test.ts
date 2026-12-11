@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { ExploreState } from '~/features/explore/explore-state'
+import { ownBreakdown, type ExploreState } from '~/features/explore/explore-state'
 import {
   exploreUrlReducer,
   startExploreUrl,
@@ -207,4 +207,35 @@ test('switching chart type between line, area, bar, and table preserves comparis
   expect(result.cut.type).toBe('table')
   expect(result.cut.comparison).toBe('previous')
   expect(result.cut.calculation).toEqual({ kind: 'rolling', window: 7 })
+})
+
+test('ownBreakdown preserves authored breakdown on metric widgets without an explicit breakdowns list', () => {
+  expect(
+    ownBreakdown({
+      id: 'revenue_by_channel',
+      title: 'Net revenue by channel',
+      type: 'bar',
+      metric: 'store_net_revenue',
+      breakdown: 'channel',
+    }),
+  ).toBe('channel')
+  expect(
+    ownBreakdown({
+      id: 'refund_share_by_brand',
+      title: 'Refunds as % of sales, top 10 brands',
+      type: 'bar',
+      metric: 'store_refunds_share_of_sales',
+      grain: null,
+      breakdown: 'brand',
+    }),
+  ).toBeNull()
+  expect(
+    ownBreakdown({
+      id: 'raw_bar',
+      title: 'Raw bar',
+      type: 'bar',
+      sql: 'select 1 as x, 2 as y',
+      breakdown: 'channel',
+    }),
+  ).toBeNull()
 })

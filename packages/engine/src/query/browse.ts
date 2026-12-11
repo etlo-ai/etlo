@@ -3,8 +3,10 @@ import { z } from 'zod'
 import type { MetaDatabase } from '../db/meta/index.ts'
 import { ident, literal, qualified, stripTrailingSemicolons } from '../db/sql.ts'
 import type { Warehouse } from '../db/warehouse.ts'
+import type { MaskSecrets } from '../shared/masking.ts'
 import type { ColumnKind, QueryResult } from '../shared/types.ts'
 import { truncateCells } from '../shared/truncate-cells.ts'
+import { tableProfiles, type TableProfile } from './column-profiles.ts'
 
 const FILTER_OPS = [
   'is_null',
@@ -238,16 +240,32 @@ export function subquery(sql: string) {
   return `(\n${body}\n) as q`
 }
 
-export async function catalog(db: Warehouse, meta: MetaDatabase) {
+export interface CatalogEntry {
+  table: string
+  rows: number | null
+  columns: string[]
+  profile?: TableProfile
+}
+
+export async function catalog(
+  db: Warehouse,
+  meta: MetaDatabase,
+  options?: { profiles?: { mask: MaskSecrets; maskFingerprint?: () => Promise<string> } },
+): Promise<CatalogEntry[]> {
   const tables = await db.tables({ bookkeeping: true })
   const stats = meta.tables.tables()
   const rowsByName = new Map(stats.map((s) => [s.name, s.rowCount]))
+  const profiles = options?.profiles
+    ? await tableProfiles(db, meta, tables, options.profiles.mask, options.profiles.maskFingerprint)
+    : undefined
   return tables.map(({ schema, table, columns }) => {
     const name = `${schema}.${table}`
+    const profile = profiles?.get(name)
     return {
       table: name,
       rows: rowsByName.get(name) ?? null,
       columns: columns.map((c) => `${c.name} ${c.type}`),
+      ...(profile ? { profile } : {}),
     }
   })
 }

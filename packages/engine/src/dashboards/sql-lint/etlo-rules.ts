@@ -397,6 +397,7 @@ export function checkUnusedWideColumns(input: {
   builtRows: number
   columns: readonly string[]
   graph: LintProjectGraph
+  declaredDimensions?: readonly string[]
   where: string
 }): SqlLintWarning[] {
   if (input.builtRows < 100_000) return []
@@ -404,6 +405,7 @@ export function checkUnusedWideColumns(input: {
   const readers = directReadersOf(input.graph, subject)
   if (readers.length === 0 || readers.some((r) => r.partial)) return []
   const used = usedColsOf(readers, subject)
+  for (const dim of input.declaredDimensions ?? []) used.add(dim.toLowerCase())
   const unused = wideColumnsOf(input.columns).filter((col) => !used.has(col.toLowerCase()))
   if (unused.length < 3 && !unused.some((col) => WIDE_NAME_RE.test(col))) return []
   const shown = unused.slice(0, 5).join(', ')

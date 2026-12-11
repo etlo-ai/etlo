@@ -214,6 +214,16 @@ function queryStepView(part: Extract<ToolPart, { type: 'tool-run_query' }>): Ste
   }
 }
 
+function saveModelsStepView(part: Extract<ToolPart, { type: 'tool-save_models' }>): StepView {
+  const names = (part.input?.models ?? [])
+    .map((entry) => entry?.name)
+    .filter((name): name is string => Boolean(name))
+  const label = names.length === 0 ? 'models' : names.join(', ')
+  const output = finishedOutput(part)
+  const title = output ? `Saved ${label}` : `Saving ${label}`
+  return { icon: <DocumentIcon />, title }
+}
+
 function saveModelStepView(part: Extract<ToolPart, { type: 'tool-save_model' }>): StepView {
   const output = finishedOutput(part)
   const title = saveModelStepTitle(part.input?.name, output)
@@ -455,6 +465,8 @@ function stepViewOf(
       return queryStepView(part)
     case 'tool-save_model':
       return saveModelStepView(part)
+    case 'tool-save_models':
+      return saveModelsStepView(part)
     case 'tool-list_tables':
     case 'tool-get_project':
     case 'tool-get_dashboard':

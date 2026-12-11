@@ -19,6 +19,7 @@ import {
 } from '../workspace/model-checks-file.ts'
 import { PROJECT_CONTEXT_FILE } from '../workspace/project-context.ts'
 import { MAX_MODELS_PER_READ, readModels } from './model-reads.ts'
+import { saveModelsTool } from './model-writes.ts'
 import { namesOrNone } from './names.ts'
 import { offStreamsField } from './source-tools.ts'
 
@@ -151,9 +152,9 @@ export function projectTools(engine: Engine, principal: Principal) {
   return {
     list_tables: tool({
       description:
-        'List every table you can query (source tables and models) with row counts and column types.',
+        'List every table you can query (source tables and models) with row counts, column types, and compact column profiles (date ranges, low-cardinality distinct values, null rates).',
       inputSchema: z.object({}),
-      execute: () => engine.catalog(principal),
+      execute: () => engine.catalog(principal, { profiles: true }),
     }),
 
     run_query: tool({
@@ -353,6 +354,8 @@ export function projectTools(engine: Engine, principal: Principal) {
         }
       },
     }),
+
+    save_models: saveModelsTool(engine, principal, withValueChanges),
 
     delete_model: tool({
       description:

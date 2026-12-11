@@ -13,6 +13,7 @@ export type LayoutViolation =
     }
   | { kind: 'text-clipped-no-ellipsis'; target: string; detail: string; source?: string }
   | { kind: 'sibling-overlap'; target: string; detail: string; source?: string }
+  | { kind: 'clipped-table'; target: string; detail: string; source?: string }
 
 export interface LayoutAuditResult {
   elapsedMs: number
@@ -326,6 +327,41 @@ const INSTALL_LAYOUT_AUDIT_SCRIPT = `(() => {
     }
   };
 
+  const auditClippedTables = (root, violations) => {
+    for (const table of collectSelfAndDescendants(root, 'table')) {
+      const rows = [...table.querySelectorAll('tbody tr')].filter(isVisibleBox);
+      if (rows.length < 3) continue;
+      const scroller = table.closest('[data-slot="table-container"], [data-scroll-x]') || table.parentElement;
+      if (!scroller) continue;
+      const scrollerRect = scroller.getBoundingClientRect();
+      if (scrollerRect.height < 16) continue;
+      const thead = table.querySelector('thead');
+      const headerHeight = thead ? thead.getBoundingClientRect().height : 0;
+      const firstRowHeight = rows[0].getBoundingClientRect().height;
+      const visibleBodyHeight = scrollerRect.height - headerHeight;
+      if (firstRowHeight > 0 && scroller.scrollHeight > scroller.clientHeight + 8 && visibleBodyHeight < firstRowHeight * 2.8) {
+        const card = table.closest('article, section, [data-widget-id]') || scroller;
+        const heading = card.querySelector('h1, h2, h3, h4')?.textContent?.trim()?.slice(0, 48);
+        const src = reviewLocOf(table) || reviewLocOf(scroller);
+        violations.push({
+          kind: 'clipped-table',
+          target: heading ? 'table "' + heading + '"' : 'table',
+          detail:
+            'Only ' +
+            Math.max(0, Number((visibleBodyHeight / firstRowHeight).toFixed(1))) +
+            ' of ' +
+            rows.length +
+            ' rows visible (body ' +
+            Math.round(visibleBodyHeight) +
+            'px, scrollHeight ' +
+            Math.round(scroller.scrollHeight) +
+            'px)',
+          ...(src ? { source: src } : {}),
+        });
+      }
+    }
+  };
+
   window.__etloProofAudit = (explicitRoot) => {
     const t0 = performance.now();
     const visibleLayers = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"]')].filter(isVisibleBox);
@@ -337,6 +373,7 @@ const INSTALL_LAYOUT_AUDIT_SCRIPT = `(() => {
     auditControls(controls, violations);
     auditClippedText(root, violations);
     auditSiblingOverlaps(controls, violations);
+    auditClippedTables(root, violations);
     return {
       elapsedMs: Number((performance.now() - t0).toFixed(2)),
       controlsChecked: controls.length,

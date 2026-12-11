@@ -37,6 +37,7 @@ const READ_NON_GET_ROUTES = new Set([
   'POST /api/dashboards/:id/explore',
   'POST /api/dashboards/:id/explore/rows',
   'POST /api/metrics/:id/query',
+  'POST /api/metrics/query-batch',
   'POST /api/metrics/:id/explore',
   'POST /api/metrics/:id/explore/rows',
   'POST /api/tables/:id/rows',

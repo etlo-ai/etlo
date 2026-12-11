@@ -17,6 +17,7 @@ import type { ChangeContext, Deletion } from '../workspace/project-change.ts'
 import { unknownIdError, validateId, type Workspace } from '../workspace/workspace.ts'
 import { resolveMetricDag } from './dag.ts'
 import { resolveLeafLeg, sharedDimensionsOf, type ResolvedLeafLeg } from './leg-join.ts'
+import type { MetricRollups, RollupSnapshot } from './rollups/index.ts'
 import { MetricValidationStore, modelRevisionsKey } from './validation-cache.ts'
 import { validateDerivedMetricExpression, type MetricValidationResult } from './validation.ts'
 
@@ -91,6 +92,7 @@ export interface MetricLifecycleOptions {
   mask: MaskSecrets
   maskFingerprint?: () => Promise<string>
   beforeQuery: () => Promise<void>
+  rollups?: MetricRollups
 }
 
 export interface MetricResolutionContext {
@@ -99,6 +101,7 @@ export interface MetricResolutionContext {
   modelsByName: ReadonlyMap<string, ModelFile>
   modelColumnsByName: ReadonlyMap<string, readonly string[]>
   modelColumnSchemasByName?: ReadonlyMap<string, QueryResult['columns']>
+  rollups?: RollupSnapshot
 }
 
 export type MetricTimeInfo = { kind: 'column'; column: string } | { kind: 'derived' } | { kind: 'timeless' }
@@ -185,6 +188,7 @@ export class MetricLifecycle {
   private readonly mask: MaskSecrets
   private readonly maskFingerprint: (() => Promise<string>) | undefined
   private readonly beforeQuery: () => Promise<void>
+  private readonly rollups: MetricRollups | undefined
   private readonly validation: MetricValidationStore
   private validatedSnapshot: ValidatedSnapshot | null = null
   private cachedModelSchemas: {
@@ -202,6 +206,7 @@ export class MetricLifecycle {
     this.mask = options.mask
     this.maskFingerprint = options.maskFingerprint
     this.beforeQuery = options.beforeQuery
+    this.rollups = options.rollups
     this.validation = new MetricValidationStore(options.warehouse, options.mask)
   }
 
@@ -264,8 +269,16 @@ export class MetricLifecycle {
     validated: MetricFiles
     modelsByName: Map<string, ModelFile>
     revisions: Map<string, number>
+    rollups?: RollupSnapshot
   }> {
-    return this.loadValidated()
+    const loaded = await this.loadValidated()
+    const rollups = await this.rollups?.resolve(
+      loaded.validated.metrics,
+      loaded.modelsByName,
+      loaded.revisions,
+      { allowBuild: !this.models.isBusy },
+    )
+    return { ...loaded, ...(rollups ? { rollups } : {}) }
   }
 
   private async loadValidated() {
@@ -335,20 +348,27 @@ export class MetricLifecycle {
 
   async resolutionContext(): Promise<MetricResolutionContext> {
     const { validated, modelsByName, revisions, snap } = await this.loadValidatedCore()
-    const { modelColumnsByName, modelColumnSchemasByName } = await this.cachedSchemasFor(revisions)
+    const [{ modelColumnsByName, modelColumnSchemasByName }, rollups] = await Promise.all([
+      this.cachedSchemasFor(revisions),
+      this.rollups?.resolve(validated.metrics, modelsByName, revisions, { allowBuild: !this.models.isBusy }),
+    ])
     return {
       metricsById: snap.metricsById,
       unreadableById: new Map(validated.unreadable.map((entry) => [entry.id, entry.problem])),
       modelsByName,
       modelColumnsByName,
       modelColumnSchemasByName,
+      ...(rollups ? { rollups } : {}),
     }
   }
 
   async getUnmaskedWithContext(id: string): Promise<{ metric: MetricDef; context: MetricResolutionContext }> {
     const { validated, modelsByName, revisions } = await this.loadValidated()
     const metric = this.findMetricIn(id, validated)
-    const { columnsByModel, columnNamesByModel } = await this.validation.modelSchemas(revisions)
+    const [{ columnsByModel, columnNamesByModel }, rollups] = await Promise.all([
+      this.validation.modelSchemas(revisions),
+      this.rollups?.resolve(validated.metrics, modelsByName, revisions, { allowBuild: !this.models.isBusy }),
+    ])
     return {
       metric,
       context: {
@@ -359,6 +379,7 @@ export class MetricLifecycle {
         modelColumnSchemasByName: new Map(
           [...columnsByModel.entries()].map(([name, cols]) => [name, [...cols]]),
         ),
+        ...(rollups ? { rollups } : {}),
       },
     }
   }

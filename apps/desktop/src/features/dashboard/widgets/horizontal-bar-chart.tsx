@@ -435,7 +435,7 @@ function HorizontalBarCanvas(props: HorizontalBarCanvasProps) {
           plot={plot}
           resetKey={
             props.stacking !== 'none'
-              ? `${props.visibleSeries.map((s) => s.key).join('\0')}|${props.openRow}`
+              ? `${props.visibleSeries.map((s) => s.label).join('\0')}|${props.openRow}`
               : String(props.openRow)
           }
           clipPath={clipped ? `url(#${clipId})` : undefined}

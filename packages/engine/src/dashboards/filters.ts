@@ -65,6 +65,7 @@ export interface CompileOptions {
 export interface CompiledQuery {
   sql: string
   params: QueryParams
+  exec?: { sql: string; params: QueryParams }
   filters: string[]
   dateFilter?: string | null
   grain: Grain | null

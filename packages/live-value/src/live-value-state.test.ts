@@ -185,4 +185,21 @@ describe('a reference that holds', () => {
       filter: { id: 'period', type: 'date_range' },
     })
   })
+
+  test('all-time metric KPI without a previous column resolves change and comparison to no-value all-time', () => {
+    const allTimeMetricKpi = {
+      ...ran('revenue', [{ value: 1200 }]),
+      comparison: { kind: 'previous' as const, from: null, to: null },
+    }
+    expect(stateOf('{{revenue.change}}', [allTimeMetricKpi])).toMatchObject({
+      state: 'no-value',
+      reason: 'all-time',
+      of: 'change',
+    })
+    expect(stateOf('{{revenue.comparison}}', [allTimeMetricKpi])).toMatchObject({
+      state: 'no-value',
+      reason: 'all-time',
+      of: 'comparison',
+    })
+  })
 })

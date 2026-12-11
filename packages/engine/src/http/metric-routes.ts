@@ -3,6 +3,7 @@ import { exploreInputSchema } from '../dashboards/explore-result.ts'
 import { exploreRowsRequestSchema } from '../dashboards/rows-behind/index.ts'
 import { browseInputSchema } from '../query/browse.ts'
 import { readerSchema } from '../shared/readers.ts'
+import { MAX_METRIC_BATCH_QUERIES } from '../engine-metrics.ts'
 import { metricBodySchema, metricQueryOptionsSchema } from '../workspace/metric-file.ts'
 import { route } from './route-table.ts'
 
@@ -10,6 +11,12 @@ const metricExploreInputSchema = exploreInputSchema.omit({ widgetId: true })
 const metricExploreRowsInputSchema = exploreRowsRequestSchema
   .omit({ widgetId: true })
   .extend({ browse: browseInputSchema.optional() })
+const metricBatchItemSchema = metricQueryOptionsSchema.extend({
+  metric: z.string().min(1),
+})
+const metricQueryBatchInputSchema = z.object({
+  queries: z.array(metricBatchItemSchema).max(MAX_METRIC_BATCH_QUERIES),
+})
 
 export const metricRoutes = {
   ...route('GET /api/metrics', {
@@ -39,6 +46,12 @@ export const metricRoutes = {
   ...route('GET /api/metrics/:id/readers', {
     permission: 'read',
     handle: (engine, [id], _input, _request, principal) => engine.metricReaders(principal, id),
+  }),
+  ...route('POST /api/metrics/query-batch', {
+    permission: 'read',
+    input: metricQueryBatchInputSchema,
+    handle: (engine, _params, input, request, principal) =>
+      engine.queryMetricBatch(principal, input.queries, { signal: request.signal }),
   }),
   ...route('POST /api/metrics/:id/query', {
     permission: 'read',

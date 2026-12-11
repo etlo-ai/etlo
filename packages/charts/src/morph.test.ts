@@ -2,13 +2,17 @@ import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
 import {
   collapseAreaToBase,
+  collapseLineRunsToBaseline,
   compactAreaPoints,
   compactLinePoints,
+  compactLineRuns,
   easeOutCubic,
   interpolateAreaGeometry,
   interpolateBarBoxes,
   interpolateLinePath,
+  interpolateLineRuns,
   interpolatePoints,
+  lineRunsNearlyEqual,
   resamplePoints,
 } from './index'
 
@@ -193,5 +197,57 @@ describe('morph geometry interpolation', () => {
 
     const dense90 = Array.from({ length: 90 }, (_, i) => ({ x: i * 10, y: i % 2 === 0 ? 10 : 90 }))
     expect(interpolatePoints(dense90, dense90, 0.5)).toHaveLength(90)
+  })
+
+  test('compactLineRuns and interpolateLineRuns morph gapped lines without bridging across nulls', () => {
+    const gapped = [{ x: 0, y: 100 }, { x: 10, y: 80 }, null, { x: 30, y: 60 }, { x: 40, y: 40 }]
+    const runs = compactLineRuns(gapped, false)
+    expect(runs).toHaveLength(2)
+    expect(compactLineRuns(gapped, true)).toHaveLength(1)
+    expect(compactLineRuns([{ x: 0, y: 10 }, null, { x: 20, y: 30 }], false)).toBeNull()
+
+    const collapsed = collapseLineRunsToBaseline(runs!, 200)
+    expect(lineRunsNearlyEqual(collapsed, runs!)).toBe(false)
+    const mid = interpolateLineRuns(collapsed, runs!, 0.5, 'linear')
+    expect(mid.runs).toEqual([
+      [
+        { x: 0, y: 150 },
+        { x: 10, y: 140 },
+      ],
+      [
+        { x: 30, y: 130 },
+        { x: 40, y: 120 },
+      ],
+    ])
+    expect(mid.path.match(/M/g)).toHaveLength(2)
+
+    const twoRuns = [
+      [
+        { x: 0, y: 10 },
+        { x: 10, y: 10 },
+      ],
+      [
+        { x: 30, y: 20 },
+        { x: 40, y: 20 },
+      ],
+    ]
+    const threeRuns = [
+      [
+        { x: 0, y: 10 },
+        { x: 10, y: 10 },
+      ],
+      [
+        { x: 15, y: 15 },
+        { x: 20, y: 15 },
+        { x: 25, y: 15 },
+        { x: 30, y: 15 },
+      ],
+      [
+        { x: 35, y: 20 },
+        { x: 40, y: 20 },
+      ],
+    ]
+    const startFrame = interpolateLineRuns(twoRuns, threeRuns, 0, 'linear')
+    expect(startFrame.runs[1]?.map((p) => p.x)).toEqual([15, 20, 25, 30])
   })
 })

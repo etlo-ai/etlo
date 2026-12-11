@@ -1,4 +1,10 @@
-export { compileMetricQuery, compileMultiMetricQuery, type MetricCompileExtra } from './compiler.ts'
+export { MetricCatalogPrewarmer } from './catalog-prewarm.ts'
+export {
+  compileMetricQuery,
+  compileMultiMetricQuery,
+  MetricQueryRefused,
+  type MetricCompileExtra,
+} from './compiler.ts'
 export { collectMetricSubgraph, resolveMetricDag } from './dag.ts'
 export {
   buildLatestScopeCtes,
@@ -21,3 +27,4 @@ export {
 } from './lifecycle.ts'
 export { resolveFilterList, type MetricFilterEntry } from './query-options.ts'
 export { MetricQueryRunner, type MetricQueryExecution } from './query.ts'
+export { MetricRollups, selectCompiled, type MetricRollupsLimits } from './rollups/index.ts'

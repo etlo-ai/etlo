@@ -37,9 +37,9 @@ const BUDGET_CHARS = {
 } as const
 
 const SCHEMA_BUDGET_CHARS = {
-  ownerChat: 45_000,
-  memberChat: 29_500,
-  editor: 27_500,
+  ownerChat: 46_000,
+  memberChat: 30_500,
+  editor: 28_000,
   mcp: 16_500,
 } as const
 

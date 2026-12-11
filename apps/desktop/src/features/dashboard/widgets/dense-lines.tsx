@@ -350,7 +350,7 @@ function DenseLineSeriesLayer({
     const openPoints = splitOpen ? openLineMorphPoints(points, openRow, connectNulls) : []
     return (
       <g
-        key={s.key}
+        key={`${s.key}:${s.label}`}
         className={pointer}
         opacity={seriesOpacity(s.key, hoveredSeries)}
         style={OPACITY_TRANSITION}

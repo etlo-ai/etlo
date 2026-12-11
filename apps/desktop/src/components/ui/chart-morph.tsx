@@ -13,16 +13,15 @@ import {
   barBoxesNearlyEqual,
   collapseAreaToBase,
   collapseBarBoxes,
-  collapseLineToBaseline,
+  collapseLineRunsToBaseline,
   compactAreaPoints,
-  compactLinePoints,
+  compactLineRuns,
   easeOutCubic,
   interpolateAreaGeometry,
   interpolateBarBoxes,
-  interpolateLinePath,
-  interpolatePoints,
+  interpolateLineRuns,
+  lineRunsNearlyEqual,
   MAX_MORPH_BARS,
-  pointsNearlyEqual,
   type AreaMorphGeometry,
   type ChartCurve,
   type MorphBarBox,
@@ -191,6 +190,13 @@ export function PlotMorphStage({
     trackerRef.current.lastResetKey = resetKey
   }, [plot.width, plot.height, resetKey])
 
+  useLayoutEffect(
+    () => () => {
+      trackerRef.current.ready = false
+    },
+    [],
+  )
+
   const initialDraw = animate && durationMs >= 200
   const morphing = animate && !initialDraw
   const className = initialDraw ? `chart-${kind}-draw-in` : undefined
@@ -244,6 +250,15 @@ function emptyMorphState<T>(): MorphState<T> {
   return { current: null, target: null, lastPath: '', wasTooDense: false, tween: null }
 }
 
+function resetMorphState<T>(state: MorphState<T>): void {
+  stopMorph(state.tween)
+  state.current = null
+  state.target = null
+  state.lastPath = ''
+  state.wasTooDense = false
+  state.tween = null
+}
+
 interface MorphSpec<T> {
   readonly next: T | null
   readonly pathKey: string
@@ -266,6 +281,7 @@ function snapMorph<T>(state: MorphState<T>, next: T | null, pathKey: string, app
 
 function runTween<T>(state: MorphState<T>, from: T, to: T, durationMs: number, spec: MorphSpec<T>): void {
   stopMorph(state.tween)
+  state.wasTooDense = false
   state.current = spec.applyFrame(from, to, 0)
   state.target = to
   state.lastPath = spec.pathKey
@@ -288,7 +304,7 @@ function runTween<T>(state: MorphState<T>, from: T, to: T, durationMs: number, s
 function syncMorph<T>(state: MorphState<T>, spec: MorphSpec<T>): void {
   const snap = stageSnapshot(spec.stage)
   const { next, pathKey, stage, applyFinal } = spec
-  if (!next || snap.resized || !stage.animate || !canRunMorph() || state.wasTooDense) {
+  if (!next || snap.resized || !stage.animate || !canRunMorph() || (state.wasTooDense && !snap.reset)) {
     snapMorph(state, next, pathKey, applyFinal)
     return
   }
@@ -309,7 +325,9 @@ function syncMorph<T>(state: MorphState<T>, spec: MorphSpec<T>): void {
     state.lastPath = pathKey
     return
   }
-  runTween(state, from, next, stage.durationMs, spec)
+  const duration =
+    !snap.reset && state.tween ? remainingMorphMs(state.tween, stage.durationMs) : stage.durationMs
+  runTween(state, from, next, duration, spec)
 }
 
 function writeAreaPaths(
@@ -366,7 +384,7 @@ export function PlotMorphArea(props: PlotMorphAreaProps) {
     stage,
   ])
 
-  useLayoutEffect(() => () => stopMorph(stateRef.current.tween), [])
+  useLayoutEffect(() => () => resetMorphState(stateRef.current), [])
 
   return (
     <>
@@ -414,19 +432,19 @@ export interface PlotMorphLineProps {
 export function PlotMorphLine(props: PlotMorphLineProps) {
   const stage = use(MorphStageContext)
   const pathRef = useRef<SVGPathElement | null>(null)
-  const stateRef = useRef<MorphState<readonly PlotPoint[]>>(emptyMorphState())
+  const stateRef = useRef<MorphState<readonly (readonly PlotPoint[])[]>>(emptyMorphState())
 
   useLayoutEffect(() => {
     syncMorph(stateRef.current, {
-      next: compactLinePoints(props.points, props.connectNulls),
+      next: compactLineRuns(props.points, props.connectNulls),
       pathKey: props.path,
       stage,
-      nearlyEqual: pointsNearlyEqual,
-      collapse: (next) => collapseLineToBaseline(next, stage.baselineY),
+      nearlyEqual: lineRunsNearlyEqual,
+      collapse: (next) => collapseLineRunsToBaseline(next, stage.baselineY),
       applyFrame: (from, to, t) => {
-        const pts = interpolatePoints(from, to, t)
-        if (pathRef.current) pathRef.current.setAttribute('d', interpolateLinePath(pts, pts, 1, props.curve))
-        return pts
+        const frame = interpolateLineRuns(from, to, t, props.curve)
+        if (pathRef.current) pathRef.current.setAttribute('d', frame.path)
+        return frame.runs
       },
       applyFinal: () => {
         if (pathRef.current) pathRef.current.setAttribute('d', props.path)
@@ -434,7 +452,7 @@ export function PlotMorphLine(props: PlotMorphLineProps) {
     })
   }, [props.path, props.points, props.curve, props.connectNulls, stage])
 
-  useLayoutEffect(() => () => stopMorph(stateRef.current.tween), [])
+  useLayoutEffect(() => () => resetMorphState(stateRef.current), [])
 
   return (
     <path
@@ -490,7 +508,7 @@ export function PlotMorphBarPath(props: PlotMorphBarPathProps) {
     })
   }, [path, boxes, buildPath, zeroMain, stage])
 
-  useLayoutEffect(() => () => stopMorph(stateRef.current.tween), [])
+  useLayoutEffect(() => () => resetMorphState(stateRef.current), [])
 
   return (
     <path

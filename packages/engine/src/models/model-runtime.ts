@@ -27,6 +27,7 @@ export interface ModelRuntimeOptions {
   mask: MaskSecrets
   catchUp: ProjectCatchUp
   failpoints?: FailpointHook
+  onModelsRebuilt?: () => Promise<void>
   onCheckpoint?: () => void
 }
 
@@ -57,6 +58,7 @@ export class ModelRuntime {
   private readonly projectClock: ProjectClock
   private readonly models: ModelBuilder
   private readonly catchUp: ProjectCatchUp
+  private readonly onModelsRebuilt: (() => Promise<void>) | undefined
   private readonly onCheckpoint: (() => void) | undefined
 
   constructor(options: ModelRuntimeOptions) {
@@ -73,6 +75,7 @@ export class ModelRuntime {
       options.failpoints,
     )
     this.catchUp = options.catchUp
+    this.onModelsRebuilt = options.onModelsRebuilt
     this.onCheckpoint = options.onCheckpoint
   }
 
@@ -228,7 +231,10 @@ export class ModelRuntime {
     } finally {
       this.building--
     }
-    if (checkpointed) this.onCheckpoint?.()
+    if (checkpointed) {
+      await this.onModelsRebuilt?.()
+      this.onCheckpoint?.()
+    }
     return statuses
   }
 

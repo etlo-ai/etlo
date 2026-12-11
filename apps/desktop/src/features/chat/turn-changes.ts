@@ -44,6 +44,7 @@ function savedSuccessfully(output: unknown): boolean {
 
 const ALWAYS_MUTATING_PARTS = new Set<string>([
   'tool-save_model',
+  'tool-save_models',
   'tool-delete_model',
   'tool-delete_dashboard',
   'tool-save_dashboard_folder',

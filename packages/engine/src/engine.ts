@@ -28,7 +28,12 @@ import {
   type MetricExploreResult,
   type MetricExploreRowsInput,
 } from './engine-explore.ts'
-import { runEngineMetricQuery, type MetricQueryResult } from './engine-metrics.ts'
+import {
+  runEngineMetricQuery,
+  runEngineMetricQueryBatch,
+  type MetricBatchItemResult,
+  type MetricQueryResult,
+} from './engine-metrics.ts'
 import {
   createDashboardFolderChange,
   deleteDashboardFolderChange,
@@ -37,6 +42,7 @@ import {
 } from './engine-dashboard-folders.ts'
 import { saveProjectSettingsChange, type ProjectSettingsInput } from './engine-project-context.ts'
 import { EngineProjectBase, undoPermission, undoTargetSchema } from './engine-project.ts'
+import type { SaveModelBatchEntry } from './models/lifecycle.ts'
 import {
   buildSqlLintEnv,
   runEngineLintAdHocSql,
@@ -168,6 +174,15 @@ export class Engine extends EngineProjectBase {
     return this.resourceLimits()
   }
 
+  async saveModels(
+    principal: Principal,
+    entries: readonly SaveModelBatchEntry[],
+    { changes = this.direct }: ChangeOptions = {},
+  ) {
+    assertPermission(principal, 'edit')
+    return this.parts.models.saveBatch(entries, { by: principal.subject, changes })
+  }
+
   async metricList(principal: Principal): Promise<MetricFiles> {
     assertPermission(principal, 'read')
     return this.parts.metrics.list()
@@ -185,7 +200,9 @@ export class Engine extends EngineProjectBase {
 
   async saveMetric(principal: Principal, input: unknown, { changes = this.direct }: ChangeOptions = {}) {
     assertPermission(principal, 'edit')
-    return this.parts.metrics.save(input, { by: principal.subject, changes })
+    const saved = await this.parts.metrics.save(input, { by: principal.subject, changes })
+    this.parts.catalogPrewarmer.schedule()
+    return saved
   }
 
   async deleteMetric(
@@ -194,7 +211,9 @@ export class Engine extends EngineProjectBase {
     { changes = this.direct, readers }: DeletionOptions = {},
   ) {
     assertPermission(principal, 'edit')
-    return this.parts.metrics.delete(id, { by: principal.subject, changes, readers })
+    const deleted = await this.parts.metrics.delete(id, { by: principal.subject, changes, readers })
+    this.parts.catalogPrewarmer.schedule()
+    return deleted
   }
 
   async metricReaders(principal: Principal, id: string) {
@@ -217,6 +236,26 @@ export class Engine extends EngineProjectBase {
       },
       principal,
       input,
+      options,
+    )
+  }
+
+  async queryMetricBatch(
+    principal: Principal,
+    inputs: readonly MetricQueryInput[],
+    options: { signal?: AbortSignal; now?: Date } = {},
+  ): Promise<{ results: MetricBatchItemResult[] }> {
+    assertPermission(principal, 'read')
+    return runEngineMetricQueryBatch(
+      {
+        engine: this,
+        lineage: this.parts.lineage,
+        projectClock: this.parts.projectClock,
+        metricQuery: this.parts.metricQuery,
+        maskHttpError: this.parts.maskHttpError,
+      },
+      principal,
+      inputs,
       options,
     )
   }
@@ -519,6 +558,8 @@ export class Engine extends EngineProjectBase {
     await this.parts.inspections.close()
     await this.parts.signIns?.close()
     await this.dashboardRuntime.close()
+    await this.parts.catalogPrewarmer.close()
+    await this.parts.rollups.close()
     await this.parts.catchUp.waitForAll()
     this.parts.idleGc.close()
     await this.parts.compactor.close()

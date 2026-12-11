@@ -27,7 +27,8 @@ export const HOW_TO_WORK = `How to work:
 
 export const FAST_MODELS = `Fast models:
 - Set partitionBy (DATE/TIMESTAMP) on large growing models for incremental rebuilds (no LIMIT, window functions, or DISTINCT ON; include in GROUP BY; omit keeps, null removes).
-- Avoid SELECT * on wide tables; add ORDER BY <time_col> on large non-rollup models for row-group pruning.`
+- Avoid SELECT * on wide tables; add ORDER BY <time_col> on large non-rollup models for row-group pruning.
+- When editing an upstream model and its downstream dependents together, use save_models so large downstream models rebuild once instead of cascading twice.`
 
 export const MODEL_CHECKS = `Model checks:
 - Attach checks in save_model (models/<name>.json): unique on grain + not_null on key measures/ids by default. Kinds: unique, not_null, accepted_values, sql (SELECT over {{this}} returning 0 rows + 1-sentence description). onFail: "block"|"warn".
@@ -42,7 +43,7 @@ export const SAVE_COST = `Save cost:
 - Read-only audit: get_model and get_dashboard return buildMs / cachedQueryMs and lintWarnings; get_project includes buildMs per model (no need to save just to inspect). save_model and save_dashboard return cost (rebuilt models + 5 slowest widgets vs turn start); run_query returns durationMs.
 - If your change leaves a widget > 500 ms, a model > 30 s, or much slower, optimize in the same turn (use verify_query_rewrite to prove equivalence and speedup) or note it. Mention untouched slow work without rewriting it.`
 
-export const METRIC_WIDGETS = `- Metric widgets: set metric (1 id: kpi, bar, line, area, pie, table, pivot) or metrics (2–5 ids: bar, line, area, table) instead of sql/rows. Inherits title, format, target, x/y/series/rows/breakdowns; matching filter IDs auto-bind (omit redundant filterMap; pass only when IDs differ). Explicit period pins the widget even with a dashboard date_range filter. Categorical breakdown ("by region"): grain: null + breakdown: "<dim>" (pie may omit grain), omit x/y/series/sql/rows/breakdowns (limit: N for top N + "Other"). Time series: omit grain to follow filter (or set grain), optional breakdown, pass breakdowns only to restrict explore.`
+export const METRIC_WIDGETS = `- Metric widgets: set metric (1 id: kpi, bar, line, area, pie, table, pivot) or metrics (2–5 ids: bar, line, area, table) instead of sql/rows (auto-rolled-up on >=100k models). Inherits title/format/target/x/y/series/rows/breakdowns; matching filter IDs auto-bind (omit identity filterMap). Dual-axis combos work natively via metrics + columns.<m>.mark: "line", axis: "right" (never rewrite metric SQL). Explicit period pins the widget. Breakdown ("by region"): grain: null + breakdown (pie omits grain), omit x/y/series/sql/rows/breakdowns (limit: N for top N + "Other"). Time series: omit grain to follow filter, optional breakdown, pass breakdowns only to restrict explore.`
 
 export const METRICS = `Metrics & dimensions:
 - Declare description, timeColumn, dimensions, and notes in models/<name>.json via save_model for shared dimension keys.

@@ -184,24 +184,23 @@ export function resolveFilterContext(
   today: Day,
   refs?: FilterRefs,
 ): FilterContext {
-  const grainFilter =
-    refs !== undefined
-      ? filters.find((filter) => filter.id === refs.grainFilterId)
-      : filters.find((filter) => filter.type === 'grain')
-  const grainDateFilter = findDateFilterForGrain(filters, grainFilter)
-  const dateFilter =
-    refs !== undefined ? filters.find((filter) => filter.id === refs.periodFilterId) : grainDateFilter
-  const grainDateIgnored =
-    grainDateFilter !== undefined && isFilterIdIgnored(refs?.ignoresFilters, grainDateFilter.id)
-  const grainDateState = grainDateIgnored ? {} : state
+  const gf = filters.find((f) => (refs ? f.id === refs.grainFilterId : f.type === 'grain'))
+  const gdf = findDateFilterForGrain(filters, gf)
+  const df = refs ? filters.find((f) => f.id === refs.periodFilterId) : gdf
+  const gdState = gdf && isFilterIdIgnored(refs?.ignoresFilters, gdf.id) ? {} : state
   return {
-    grain: resolvedGrainValue(grainFilter, grainDateFilter, state, grainDateState, today),
-    periodBounded: isDateFilterBounded(dateFilter, state, today),
+    grain: resolvedGrainValue(gf, gdf, state, gdState, today),
+    periodBounded: isDateFilterBounded(df, state, today),
   }
 }
 
-export function ownBreakdown(widget: WidgetDef): string | null {
-  return widget.breakdowns === undefined ? null : (widget.breakdown ?? null)
+const FIXED_BREAKDOWN_TYPES = new Set<WidgetType>(['kpi', 'pie'])
+
+export function ownBreakdown(w: WidgetDef): string | null {
+  if (w.metric !== undefined || (w.metrics?.length ?? 0) > 0) {
+    return w.grain === null || FIXED_BREAKDOWN_TYPES.has(w.type) ? null : (w.breakdown ?? null)
+  }
+  return w.breakdowns === undefined ? null : (w.breakdown ?? null)
 }
 
 const DASHBOARD = 'dashboard'

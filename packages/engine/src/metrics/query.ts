@@ -24,6 +24,8 @@ import {
 } from './compiler.ts'
 import { resolveMetricDag } from './dag.ts'
 import type { MetricLifecycle } from './lifecycle.ts'
+import { selectCompiled, type RollupSnapshot } from './rollups/index.ts'
+import { executeMetricQueryBatch, type MetricBatchEntry } from './query-batch.ts'
 
 const DEFAULT_METRIC_LIMIT = 100
 const MAX_METRIC_CACHE_VARIANTS = 20
@@ -129,7 +131,7 @@ export interface MetricQueryExecution {
   tables: string[]
 }
 
-interface CachedMetricPayload {
+export interface CachedMetricPayload {
   columns: { name: string; type: string; kind: ColumnKind }[]
   rows: Record<string, unknown>[]
   rowCount: number
@@ -195,7 +197,7 @@ export class MetricQueryRunner {
     await this.beforeQuery()
     const settled = this.models.settledStateWhenBusy()
     if (settled === null) await this.models.buildModels()
-    const { metric, metricsById, modelsByName, revisions } = await this.resolveMetric(
+    const { metric, metricsById, modelsByName, revisions, rollups } = await this.resolveMetric(
       input.metric,
       settled?.revisions,
     )
@@ -206,7 +208,7 @@ export class MetricQueryRunner {
       modelsByName,
       options: input,
       today,
-      extra: { weekStart },
+      extra: { weekStart, ...(rollups ? { rollups } : {}) },
     })
     const limit = input.limit ?? DEFAULT_METRIC_LIMIT
     const metricDefs = this.involvedMetricDefs(metric, metricsById)
@@ -220,6 +222,16 @@ export class MetricQueryRunner {
       revisions,
       signal,
     )
+    return this.formatExecution(metric, compiled, payload, timezone, cached)
+  }
+
+  private async formatExecution(
+    metric: MetricDef,
+    compiled: CompiledMetricQuery,
+    payload: CachedMetricPayload,
+    timezone: string,
+    cached: boolean,
+  ): Promise<MetricQueryExecution> {
     const [sql, summary, appliedFilters] = await Promise.all([
       maskDisplaySqlSafe(compiled.primary, this.mask),
       maskMetricSummarySafe(metricSummary(metric), this.mask),
@@ -247,6 +259,48 @@ export class MetricQueryRunner {
     }
   }
 
+  async runBatch(inputs: readonly MetricQueryInput[], signal?: AbortSignal): Promise<MetricBatchEntry[]> {
+    if (inputs.length === 0) return []
+    await this.beforeQuery()
+    const settled = this.models.settledStateWhenBusy()
+    if (settled === null) await this.models.buildModels()
+    const {
+      validated,
+      modelsByName,
+      revisions: freshRevisions,
+      rollups,
+    } = await this.metrics.resolveWithContext()
+    const revisions = settled?.revisions ?? freshRevisions
+    const { metrics, unreadable } = validated
+    const { today, timezone, weekStart } = this.projectClock.moment()
+    return executeMetricQueryBatch(
+      {
+        warehouse: this.warehouse,
+        widgetCache: this.widgetCache,
+        defaultLimit: DEFAULT_METRIC_LIMIT,
+        maxCacheVariants: MAX_METRIC_CACHE_VARIANTS,
+        today,
+        timezone,
+        weekStart,
+        revisions,
+        rollups,
+        metrics,
+        metricsById: new Map(metrics.map((candidate) => [candidate.id, candidate])),
+        unreadableById: new Map(unreadable.map((entry) => [entry.id, entry.problem])),
+        modelsByName,
+        involvedMetricDefs: (metric, byId) => this.involvedMetricDefs(metric, byId),
+        cacheKeyOf: (metric, defs, compiled, limit, tz, ws, revs) =>
+          this.cacheKeyOf(metric, defs, compiled, limit, tz, ws, revs),
+        resolvePayload: (metric, defs, compiled, limit, tz, ws, revs, sig) =>
+          this.resolvePayload(metric, defs, compiled, limit, tz, ws, revs, sig),
+        formatExecution: (metric, compiled, payload, tz, cached) =>
+          this.formatExecution(metric, compiled, payload, tz, cached),
+      },
+      inputs,
+      signal,
+    )
+  }
+
   private involvedMetricDefs(metric: MetricDef, metricsById: ReadonlyMap<string, MetricDef>): MetricDef[] {
     if (!isDerivedMetric(metric)) return [metric]
     const dag = resolveMetricDag(metric.id, metricsById)
@@ -254,7 +308,7 @@ export class MetricQueryRunner {
     return [...dag.ordered].sort((a, b) => a.id.localeCompare(b.id))
   }
 
-  private async resolvePayload(
+  private cacheKeyOf(
     metric: MetricDef,
     metricDefs: readonly MetricDef[],
     compiled: CompiledMetricQuery,
@@ -262,8 +316,7 @@ export class MetricQueryRunner {
     timezone: ReturnType<ProjectClock['moment']>['timezone'],
     weekStart: ReturnType<ProjectClock['moment']>['weekStart'],
     revisions: ReadonlyMap<string, number>,
-    signal: AbortSignal | undefined,
-  ): Promise<{ payload: CachedMetricPayload; cached: boolean }> {
+  ) {
     const tableRevisions = compiled.tables.map((table) => [table, revisions.get(table) ?? 0] as const)
     const keyParts: unknown[] = [
       metricDefs,
@@ -277,6 +330,28 @@ export class MetricQueryRunner {
     if (weekStart !== 1) keyParts.push(weekStart)
     const cacheKey = hashKeyKeepingUtcKeys(keyParts, timezone)
     const ref = `metric:${metric.id}:${hashKey([compiled.primary.sql, compiled.primary.params, limit]).slice(0, 16)}`
+    return { ref, cacheKey }
+  }
+
+  private async resolvePayload(
+    metric: MetricDef,
+    metricDefs: readonly MetricDef[],
+    compiled: CompiledMetricQuery,
+    limit: number,
+    timezone: ReturnType<ProjectClock['moment']>['timezone'],
+    weekStart: ReturnType<ProjectClock['moment']>['weekStart'],
+    revisions: ReadonlyMap<string, number>,
+    signal: AbortSignal | undefined,
+  ): Promise<{ payload: CachedMetricPayload; cached: boolean }> {
+    const { ref, cacheKey } = this.cacheKeyOf(
+      metric,
+      metricDefs,
+      compiled,
+      limit,
+      timezone,
+      weekStart,
+      revisions,
+    )
     const hit = this.widgetCache.cachedJson(ref, cacheKey)
     if (hit) return { payload: hit.result as CachedMetricPayload, cached: true }
     const outcome = await this.inFlight.run(`${ref}\0${cacheKey}`, signal, async (execSignal) => {
@@ -308,15 +383,22 @@ export class MetricQueryRunner {
     metricsById: Map<string, MetricDef>
     modelsByName: Map<string, ModelFile>
     revisions: ReadonlyMap<string, number>
+    rollups?: RollupSnapshot
   }> {
-    const { validated, modelsByName, revisions } = await this.metrics.resolveWithContext()
+    const { validated, modelsByName, revisions, rollups } = await this.metrics.resolveWithContext()
     const { metrics, unreadable } = validated
     const bad = unreadable.find((entry) => entry.id === id)
     if (bad) throw new MetricQueryRefused(bad.problem)
     const metricsById = new Map(metrics.map((candidate) => [candidate.id, candidate]))
     const found = metricsById.get(id)
     if (found) {
-      return { metric: found, metricsById, modelsByName, revisions: settledRevisions ?? revisions }
+      return {
+        metric: found,
+        metricsById,
+        modelsByName,
+        revisions: settledRevisions ?? revisions,
+        rollups,
+      }
     }
     const valid = metrics.map((candidate) => candidate.id)
     const hint = valid.length > 0 ? valid.join(', ') : 'none yet'
@@ -335,10 +417,8 @@ export class MetricQueryRunner {
     const started = performance.now()
     try {
       const [main, comp] = await Promise.all([
-        this.warehouse.select(primary.sql, limit, primary.params, signal),
-        comparison
-          ? this.warehouse.select(comparison.sql, limit, comparison.params, signal)
-          : Promise.resolve(null),
+        selectCompiled(this.warehouse, primary, limit, signal),
+        comparison ? selectCompiled(this.warehouse, comparison, limit, signal) : Promise.resolve(null),
       ])
       const durationMs = Math.round(performance.now() - started)
       const computedAt = new Date().toISOString()

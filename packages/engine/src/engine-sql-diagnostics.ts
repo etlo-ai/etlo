@@ -208,6 +208,11 @@ export function buildSqlLintEnv(deps: SqlDiagnosticsDeps): SqlLintEnv {
     tableColumns: async () => loadTableColumns(deps.db),
     modelAsts: async () => loadModelAsts(deps.db, deps.workspace),
     metricAsts: async () => loadMetricAsts(deps.db, deps.workspace),
+    modelDimensions: async (modelName) => {
+      const sidecar = await deps.workspace.modelChecks(modelName)
+      if (sidecar.kind !== 'valid' || !sidecar.dimensions) return []
+      return Object.entries(sidecar.dimensions).map(([key, dim]) => dim.column ?? key)
+    },
     widgetDurationsMs: async (dashboardId) => deps.meta.widgetCache.dashboardWidgetDurations(dashboardId),
     diagnosePartitionSafety,
   }
