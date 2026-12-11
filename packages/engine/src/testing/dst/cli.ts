@@ -9,6 +9,8 @@ interface CliOptions {
   seeds: number
   startSeed: number
   rounds: number
+  jobs: number
+  twice: boolean
   scenario: string | undefined
   verbose: boolean
   stopOnFirst: boolean
@@ -20,6 +22,8 @@ interface ArgState {
   seeds: number
   startSeed: number
   rounds: number
+  jobs: number
+  twice: boolean
   scenario: string | undefined
   verbose: boolean
   stopOnFirst: boolean
@@ -65,6 +69,14 @@ function applyArg(state: ArgState, arg: string) {
       state.rounds = parsePositiveInt(val, '--rounds')
       state.sawChaoticFlag = true
       break
+    case '--jobs':
+      state.jobs = parsePositiveInt(val, '--jobs')
+      state.sawChaoticFlag = true
+      break
+    case '--twice':
+      state.twice = true
+      state.sawChaoticFlag = true
+      break
     case '--verbose':
     case '-v':
       state.verbose = true
@@ -82,6 +94,8 @@ function parseArgs(argv: string[]): CliOptions {
     seeds: 30,
     startSeed: 1,
     rounds: 6,
+    jobs: 1,
+    twice: false,
     scenario: undefined,
     verbose: false,
     stopOnFirst: false,
@@ -100,6 +114,8 @@ function parseArgs(argv: string[]): CliOptions {
     seeds: state.seeds,
     startSeed: state.startSeed,
     rounds: state.rounds,
+    jobs: state.jobs,
+    twice: state.twice,
     scenario: state.scenario,
     verbose: state.verbose,
     stopOnFirst: state.stopOnFirst,
@@ -142,8 +158,55 @@ function reportChaoticResult(res: SeedMetrics, opts: CliOptions, totalSeeds: num
   if (opts.verbose || totalSeeds <= 10 || res.seed % 5 === 0) {
     out(
       `  PASS seed=${res.seed} (${res.durationMs}ms) syncs=${res.syncCalls} restarts=${res.restarts} ` +
-        `429=${res.injected429} 5xx=${res.injected5xx} drops=${res.injectedDrops} crashes=${res.customCrashes}`,
+        `429=${res.injected429} 5xx=${res.injected5xx} drops=${res.injectedDrops} ` +
+        `crashes=${res.customCrashes} fp=${res.failpointsFired}`,
     )
+  }
+}
+
+const DETERMINISM_KEYS: readonly (keyof SeedMetrics)[] = [
+  'passed',
+  'syncCalls',
+  'restarts',
+  'dirtyCrashReopens',
+  'poisonCycles',
+  'resyncs',
+  'clockJumps',
+  'httpRequests',
+  'injected429',
+  'injected5xx',
+  'injectedDrops',
+  'injectedDuplicates',
+  'injectedOutOfOrder',
+  'customCrashes',
+  'customAborts',
+  'failpointsFired',
+  'invariant',
+  'error',
+]
+
+function diffMetrics(a: SeedMetrics, b: SeedMetrics): string[] {
+  const diffs: string[] = []
+  for (const key of DETERMINISM_KEYS) {
+    if (a[key] !== b[key]) {
+      diffs.push(`${key}: run1=${JSON.stringify(a[key])} vs run2=${JSON.stringify(b[key])}`)
+    }
+  }
+  return diffs
+}
+
+async function runSeedWithOptions(seed: number, opts: CliOptions): Promise<SeedMetrics> {
+  const first = await runChaoticSeed({ seed, rounds: opts.rounds })
+  if (!opts.twice) return first
+  const second = await runChaoticSeed({ seed, rounds: opts.rounds })
+  const diffs = diffMetrics(first, second)
+  if (diffs.length === 0) return first
+  return {
+    ...first,
+    passed: false,
+    invariant: 'NONDETERMINISM',
+    error: `Seed ${seed} diverged under --twice: ${diffs.join('; ')}`,
+    details: { diffs },
   }
 }
 
@@ -166,7 +229,46 @@ function printChaoticSummary(results: SeedMetrics[], wallMs: number) {
   out(
     `HTTP faults:       requests=${sum((r) => r.httpRequests)} 429=${sum((r) => r.injected429)} 5xx=${sum((r) => r.injected5xx)} drops=${sum((r) => r.injectedDrops)} dups=${sum((r) => r.injectedDuplicates)} ooo=${sum((r) => r.injectedOutOfOrder)}`,
   )
-  out(`Custom faults:     crashes=${sum((r) => r.customCrashes)} aborts=${sum((r) => r.customAborts)}`)
+  out(
+    `Custom faults:     crashes=${sum((r) => r.customCrashes)} aborts=${sum((r) => r.customAborts)} failpoints=${sum((r) => r.failpointsFired)}`,
+  )
+}
+
+async function runChaoticPool(seedList: number[], opts: CliOptions): Promise<SeedMetrics[]> {
+  const slots: (SeedMetrics | undefined)[] = Array.from({ length: seedList.length })
+  let nextIndex = 0
+  let stopped = false
+  const workerCount = Math.min(opts.jobs, seedList.length)
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (!stopped) {
+        const index = nextIndex++
+        const seed = seedList[index]
+        if (seed === undefined) return
+        const res = await runSeedWithOptions(seed, opts)
+        slots[index] = res
+        if (!res.passed && opts.stopOnFirst) stopped = true
+      }
+    }),
+  )
+  return slots.filter((entry): entry is SeedMetrics => entry !== undefined)
+}
+
+async function runChaoticSequential(seedList: number[], opts: CliOptions): Promise<SeedMetrics[]> {
+  const results: SeedMetrics[] = []
+  for (const seed of seedList) {
+    const res = await runSeedWithOptions(seed, opts)
+    results.push(res)
+    reportChaoticResult(res, opts, seedList.length)
+    if (!res.passed && opts.stopOnFirst) break
+  }
+  return results
+}
+
+async function runChaoticParallel(seedList: number[], opts: CliOptions): Promise<SeedMetrics[]> {
+  const results = await runChaoticPool(seedList, opts)
+  for (const res of results) reportChaoticResult(res, opts, seedList.length)
+  return results
 }
 
 async function runChaoticCli(opts: CliOptions) {
@@ -175,19 +277,12 @@ async function runChaoticCli(opts: CliOptions) {
       ? [opts.seed]
       : Array.from({ length: opts.seeds }, (_, index) => opts.startSeed + index)
   const wallStart = performance.now()
-  out(`[DST Tier-2] Running ${seedList.length} chaotic seed(s), ${opts.rounds} rounds/seed`)
+  const extra = `${opts.jobs > 1 ? `, jobs=${opts.jobs}` : ''}${opts.twice ? ', --twice' : ''}`
+  out(`[DST Tier-2] Running ${seedList.length} chaotic seed(s), ${opts.rounds} rounds/seed${extra}`)
 
-  const results: SeedMetrics[] = []
-  let failedCount = 0
-  for (const seed of seedList) {
-    const res = await runChaoticSeed({ seed, rounds: opts.rounds })
-    results.push(res)
-    reportChaoticResult(res, opts, seedList.length)
-    if (!res.passed) {
-      failedCount++
-      if (opts.stopOnFirst) break
-    }
-  }
+  const results =
+    opts.jobs <= 1 ? await runChaoticSequential(seedList, opts) : await runChaoticParallel(seedList, opts)
+  const failedCount = results.filter((res) => !res.passed).length
   printChaoticSummary(results, Math.round(performance.now() - wallStart))
   if (failedCount > 0) process.exitCode = 1
 }

@@ -9,6 +9,7 @@ import {
   type SourceReadMessage,
   type WireColumnBatch,
 } from '@etlo/connector-sdk'
+import { FailpointTriggeredError } from '../shared/failpoints.ts'
 import type { Logger } from '../shared/log.ts'
 import type { SourceDef, StreamStats } from '../shared/types.ts'
 import {
@@ -152,6 +153,7 @@ class SourceTable {
   }
 
   private async failAlone(cause: unknown) {
+    if (cause instanceof FailpointTriggeredError) throw cause
     await this.fail(cause)
     await this.marks.missed(this.entry.stream.name)
   }

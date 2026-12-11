@@ -154,6 +154,19 @@ export class SyncRunsStore {
     })()
   }
 
+  markPendingRecheck(sourceId: string): void {
+    this.run(`insert or ignore into pending_rechecks (source_id) values (?)`, sourceId)
+  }
+
+  hasPendingRecheck(sourceId: string): boolean {
+    return (
+      this.get<{ source_id: string }>(
+        `select source_id from pending_rechecks where source_id = ?`,
+        sourceId,
+      ) !== undefined
+    )
+  }
+
   clearPendingRecheck(sourceId: string): void {
     this.run(`delete from pending_rechecks where source_id = ?`, sourceId)
   }

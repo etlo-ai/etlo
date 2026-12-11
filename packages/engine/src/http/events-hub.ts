@@ -25,8 +25,10 @@ function isCoalescableProgress(event: EngineEvent): boolean {
 
 export class EventsBroadcastHub {
   private readonly subscribers = new Set<EventsSubscriber>()
+  private readonly recheckGates = new Map<EventsSubscriber, { token: number; queued: Uint8Array[] }>()
   private readonly pendingProgress = new Map<string, EngineEvent>()
   private readonly lastProgressAt = new Map<string, number>()
+  private recheckToken = 0
   private progressTimer: ReturnType<typeof setTimeout> | undefined
   private pingTimer: ReturnType<typeof setInterval> | undefined
   private unsubscribeEngine: (() => void) | undefined
@@ -50,6 +52,7 @@ export class EventsBroadcastHub {
     }
     return () => {
       this.subscribers.delete(subscriber)
+      this.recheckGates.delete(subscriber)
       if (this.subscribers.size === 0) this.stop()
     }
   }
@@ -58,7 +61,7 @@ export class EventsBroadcastHub {
     this.unsubscribeEngine = this.engine.subscribe(principal, (event) => this.onEngineEvent(event))
     this.unsubscribeMembers = this.accounts?.members.onChange(() => {
       this.broadcastBytes(MEMBERS_CHANGED_FRAME)
-      for (const subscriber of this.subscribers) void subscriber.recheck()
+      for (const subscriber of this.subscribers) this.gateAndRecheck(subscriber)
     })
     this.pingTimer = setInterval(() => {
       for (const subscriber of this.subscribers) {
@@ -67,6 +70,20 @@ export class EventsBroadcastHub {
         })
       }
     }, this.pingEveryMs)
+  }
+
+  private gateAndRecheck(subscriber: EventsSubscriber) {
+    const token = ++this.recheckToken
+    const existing = this.recheckGates.get(subscriber)
+    const gate = { token, queued: existing?.queued ?? [] }
+    this.recheckGates.set(subscriber, gate)
+    void subscriber.recheck().then((alive) => {
+      const current = this.recheckGates.get(subscriber)
+      if (!current || current.token !== token) return
+      this.recheckGates.delete(subscriber)
+      if (!alive || !this.subscribers.has(subscriber)) return
+      for (const frame of current.queued) subscriber.enqueue(frame)
+    })
   }
 
   private stop() {
@@ -78,6 +95,7 @@ export class EventsBroadcastHub {
     this.pingTimer = undefined
     clearTimeout(this.progressTimer)
     this.progressTimer = undefined
+    this.recheckGates.clear()
     this.pendingProgress.clear()
     this.lastProgressAt.clear()
     this.activeTurn = null
@@ -135,7 +153,9 @@ export class EventsBroadcastHub {
 
   private broadcastBytes(frame: Uint8Array) {
     for (const subscriber of this.subscribers) {
-      subscriber.enqueue(frame)
+      const gate = this.recheckGates.get(subscriber)
+      if (gate) gate.queued.push(frame)
+      else subscriber.enqueue(frame)
     }
   }
 }

@@ -116,6 +116,7 @@ describe('EventsBroadcastHub & createEventsResponse', () => {
     onMembersChange?.()
     expect(framesA.some((f) => f.includes('"members-changed"'))).toBe(true)
     expect(rechecksA).toBeGreaterThanOrEqual(1)
+    await Promise.resolve()
 
     fake.emit({ type: 'sync', sourceId: 'srcA', status: 'running', stream: 's1', message: 'a1' })
     fake.emit({ type: 'sync', sourceId: 'srcB', status: 'running', stream: 's1', message: 'b1' })
@@ -210,5 +211,124 @@ describe('EventsBroadcastHub & createEventsResponse', () => {
     })
     await res2.body!.cancel()
     expect(fake.counts().unsubscribes).toBe(unsubsAfterEnd + 1)
+  })
+
+  test('gates outbound engine events while membership recheck is in flight so revoked subscribers never see post-revocation events', async () => {
+    const fake = makeFakeEngine()
+    let onMembersChange: (() => void) | undefined
+    const fakeAccounts = {
+      members: {
+        onChange(fn: () => void) {
+          onMembersChange = fn
+          return () => {
+            onMembersChange = undefined
+          }
+        },
+      },
+    } as unknown as Accounts
+    const hub = new EventsBroadcastHub(fake.engine, fakeAccounts, 60_000)
+
+    let releaseOwner = () => {}
+    let releaseRevoked = () => {}
+    const ownerRecheck = new Promise<boolean>((resolve) => {
+      releaseOwner = () => resolve(true)
+    })
+    const revokedRecheck = new Promise<boolean>((resolve) => {
+      releaseRevoked = () => resolve(false)
+    })
+
+    const ownerFrames: string[] = []
+    const revokedFrames: string[] = []
+    const unsubOwner = hub.add(viewer, {
+      enqueue: (chunk) => ownerFrames.push(decoder.decode(chunk)),
+      recheck: () => ownerRecheck,
+      close: () => {},
+    })
+    const unsubRevoked = hub.add(viewer, {
+      enqueue: (chunk) => revokedFrames.push(decoder.decode(chunk)),
+      recheck: () => revokedRecheck,
+      close: () => {},
+    })
+
+    onMembersChange?.()
+    fake.emit({ type: 'project-changed', scopes: ['models'] })
+    fake.emit({ type: 'sync', sourceId: 'pg', status: 'succeeded', message: 'done' })
+
+    expect(ownerFrames.some((f) => f.includes('project-changed'))).toBe(false)
+    expect(revokedFrames.some((f) => f.includes('project-changed'))).toBe(false)
+
+    releaseOwner()
+    releaseRevoked()
+    await Promise.all([ownerRecheck, revokedRecheck])
+    await Promise.resolve()
+
+    expect(ownerFrames.some((f) => f.includes('project-changed'))).toBe(true)
+    expect(ownerFrames.some((f) => f.includes('"status":"succeeded"'))).toBe(true)
+    expect(revokedFrames.some((f) => f.includes('project-changed'))).toBe(false)
+    expect(revokedFrames.some((f) => f.includes('"status":"succeeded"'))).toBe(false)
+
+    unsubOwner()
+    unsubRevoked()
+  })
+
+  test('ignores stale overlapping rechecks and clears pending recheck gates on unsubscribe', async () => {
+    const fake = makeFakeEngine()
+    let onMembersChange: (() => void) | undefined
+    const fakeAccounts = {
+      members: {
+        onChange(fn: () => void) {
+          onMembersChange = fn
+          return () => {
+            onMembersChange = undefined
+          }
+        },
+      },
+    } as unknown as Accounts
+    const hub = new EventsBroadcastHub(fake.engine, fakeAccounts, 60_000)
+
+    const recheckResolvers: ((alive: boolean) => void)[] = []
+    const frames: string[] = []
+    const subscriber = {
+      enqueue: (chunk: Uint8Array) => frames.push(decoder.decode(chunk)),
+      recheck: () =>
+        new Promise<boolean>((resolve) => {
+          recheckResolvers.push(resolve)
+        }),
+      close: () => {},
+    }
+    const keeper = {
+      enqueue: () => {},
+      recheck: async () => true,
+      close: () => {},
+    }
+
+    const unsubKeeper = hub.add(viewer, keeper)
+    const unsub1 = hub.add(viewer, subscriber)
+
+    onMembersChange?.()
+    fake.emit({ type: 'project-changed', scopes: ['models'] })
+    onMembersChange?.()
+    expect(recheckResolvers.length).toBe(2)
+
+    recheckResolvers[0]!(true)
+    await Promise.resolve()
+    expect(frames.some((f) => f.includes('project-changed'))).toBe(false)
+
+    recheckResolvers[1]!(false)
+    await Promise.resolve()
+    expect(frames.some((f) => f.includes('project-changed'))).toBe(false)
+
+    onMembersChange?.()
+    expect(recheckResolvers.length).toBe(3)
+    unsub1()
+
+    const unsub2 = hub.add(viewer, subscriber)
+    fake.emit({ type: 'project-changed', scopes: ['dashboards'] })
+    expect(frames.some((f) => f.includes('"dashboards"'))).toBe(true)
+
+    recheckResolvers[2]!(true)
+    await Promise.resolve()
+    unsub2()
+    unsubKeeper()
   })
 })
