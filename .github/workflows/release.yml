@@ -48,11 +48,16 @@ jobs:
       actions: read
     outputs:
       release: ${{ steps.gate.outputs.release }}
+      sha: ${{ steps.gate.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
 
       - name: Evaluate release gate
         id: gate
@@ -62,68 +67,7 @@ jobs:
           REPO: ${{ github.repository }}
           FORCE: ${{ inputs.force || false }}
           DRY_RUN: ${{ inputs.dry_run || false }}
-        run: |
-          set -euo pipefail
-
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && { [ "$FORCE" = "true" ] || [ "$DRY_RUN" = "true" ]; }; then
-            echo "Manual dispatch with force=${FORCE} dry_run=${DRY_RUN}; proceeding."
-            echo "release=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          latest_json="$(gh api "repos/${REPO}/releases?per_page=20" --jq '[.[] | select(.draft == false)][0] // empty')"
-          last_tag=""
-          last_published=""
-          if [ -n "$latest_json" ]; then
-            last_tag="$(jq -r '.tag_name // empty' <<< "$latest_json")"
-            last_published="$(jq -r '.published_at // empty' <<< "$latest_json")"
-          fi
-
-          if [ -n "$last_published" ]; then
-            now_epoch="$(date -u +%s)"
-            published_epoch="$(date -u -d "$last_published" +%s)"
-            elapsed="$((now_epoch - published_epoch))"
-            if [ "$elapsed" -lt "$MIN_RELEASE_GAP_SECONDS" ]; then
-              remaining="$(( (MIN_RELEASE_GAP_SECONDS - elapsed + 59) / 60 ))"
-              echo "Skipping: latest release ${last_tag} was published ${elapsed}s ago (${remaining}m until 6h minimum gap)."
-              echo "release=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-
-          if [ -n "$last_tag" ] && git rev-parse --verify --quiet "refs/tags/${last_tag}" >/dev/null; then
-            changed_files="$(git diff --name-only "${last_tag}..HEAD")"
-            has_shippable=false
-            while IFS= read -r file; do
-              [ -z "$file" ] && continue
-              case "$file" in
-                *.md|docs/*|.github/*|.agents/*|.claude/*|LICENSE|deploy/*) ;;
-                *)
-                  has_shippable=true
-                  break
-                  ;;
-              esac
-            done <<< "$changed_files"
-
-            if [ "$has_shippable" != "true" ]; then
-              echo "Skipping: no shippable app or engine changes since ${last_tag}."
-              echo "release=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-
-          head_sha="$(git rev-parse HEAD)"
-          ci_json="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${head_sha}&event=push&per_page=5" --jq '.workflow_runs[0] // empty')"
-          ci_status="$(jq -r '.status // "none"' <<< "${ci_json:-{}}")"
-          ci_conclusion="$(jq -r '.conclusion // "none"' <<< "${ci_json:-{}}")"
-          if [ "$ci_status" != "completed" ] || [ "$ci_conclusion" != "success" ]; then
-            echo "Skipping: waiting for green CI on ${head_sha} (status=${ci_status}, conclusion=${ci_conclusion})."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "Release gate passed for ${head_sha} (previous: ${last_tag:-none})."
-          echo "release=true" >> "$GITHUB_OUTPUT"
+        run: bun apps/desktop/scripts/release-gate.ts
 
   release-mac:
     name: Build, sign & publish macOS release
@@ -136,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.should-release.outputs.sha || 'main' }}
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
