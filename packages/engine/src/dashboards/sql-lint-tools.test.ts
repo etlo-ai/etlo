@@ -50,6 +50,7 @@ describe('agent tool lintWarnings wiring', () => {
         input: {
           name: 'clean_events',
           sql: 'select id, created_at, amount from raw.events where not _deleted',
+          checks: [{ id: 'id_unique', kind: 'unique', columns: ['id'] }],
         },
       }),
       step({
@@ -88,7 +89,8 @@ describe('agent tool lintWarnings wiring', () => {
           id: 'total',
           title: 'Total',
           type: 'kpi',
-          sql: 'select sum(amount) as value from models.events',
+          rows: 'select id, created_at, amount from models.events',
+          sql: 'select sum(amount) as value from rows',
         },
       ],
     }
@@ -132,9 +134,9 @@ describe('agent tool lintWarnings wiring', () => {
       lintWarnings?: SqlLintWarning[]
     }
     expect(warnedRes.saved).toBe(true)
-    expect(warnedRes.lintWarnings?.map((w) => w.code)).toEqual(
-      expect.arrayContaining(['missing-clock', 'unbounded-table']),
-    )
+    expect(warnedRes.lintWarnings?.map((w) => w.code)).toEqual(['unbounded-table'])
+    const savedWarned = await engine.dashboardDefinition(owner, 'warned')
+    expect(savedWarned?.blocks[0]).toMatchObject({ id: 'recent', clock: 'hour' })
 
     const failedRes = toolOutput(prompts[3], 'save_dashboard').value as Record<string, unknown>
     expect(failedRes.saved).toBe(false)
@@ -169,10 +171,13 @@ describe('agent tool lintWarnings wiring', () => {
         id: 'ok_chart',
         title: 'OK',
         type: 'line',
-        sql: 'select {{grain: created_at}} as bucket, count(*) as n from models.events group by 1 order by 1',
+        x: 'bucket',
+        y: 'n',
+        rows: 'select id, created_at, amount from models.events',
+        sql: 'select {{grain: created_at}} as bucket, count(*) as n from rows group by 1 order by 1',
       },
     })) as Record<string, unknown>
-    expect(cleanAdded.applied).toBe(true)
+    expect(cleanAdded).toMatchObject({ applied: true })
     expect('lintWarnings' in cleanAdded).toBe(false)
 
     const warnedAdded = (await runTool(tools.add_block, {
@@ -180,7 +185,10 @@ describe('agent tool lintWarnings wiring', () => {
         id: 'unordered_chart',
         title: 'Unordered',
         type: 'line',
-        sql: 'select {{grain: created_at}} as bucket, count(*) as n from models.events group by 1',
+        x: 'bucket',
+        y: 'n',
+        rows: 'select id, created_at, amount from models.events',
+        sql: 'select {{grain: created_at}} as bucket, count(*) as n from rows group by 1',
       },
     })) as Record<string, unknown> & { lintWarnings?: SqlLintWarning[] }
     expect(warnedAdded.applied).toBe(true)
@@ -189,7 +197,7 @@ describe('agent tool lintWarnings wiring', () => {
     const fixedUpdate = (await runTool(tools.update_block, {
       id: 'unordered_chart',
       set: {
-        sql: 'select {{grain: created_at}} as bucket, count(*) as n from models.events group by 1 order by 1',
+        sql: 'select {{grain: created_at}} as bucket, count(*) as n from rows group by 1 order by 1',
       },
     })) as Record<string, unknown>
     expect(fixedUpdate.applied).toBe(true)
@@ -201,6 +209,18 @@ describe('agent tool lintWarnings wiring', () => {
     })) as Record<string, unknown>
     expect(brokenUpdate.applied).toBe(false)
     expect('lintWarnings' in brokenUpdate).toBe(false)
+
+    const clockUpdate = (await runTool(tools.update_block, {
+      id: 'intro',
+      set: {
+        rows: 'select id, created_at from models.events where created_at >= now() - interval 1 day',
+        sql: 'select count(*) as value from rows',
+      },
+    })) as Record<string, unknown>
+    expect(clockUpdate.applied).toBe(true)
+    expect('lintWarnings' in clockUpdate).toBe(false)
+    const draftAfter = await engine.dashboardDraft(owner, 'board')
+    expect(draftAfter.dashboard.blocks[0]).toMatchObject({ id: 'intro', clock: 'hour' })
   })
 
   test('redacts credential-like text from lintWarnings and stays advisory when EXPLAIN fails', async () => {
@@ -222,8 +242,8 @@ describe('agent tool lintWarnings wiring', () => {
       block: {
         id: 'w_password=supersecretvalue',
         title: 'Secret id',
-        type: 'kpi',
-        sql: 'select count(*) as value from models.events where created_at >= now() - interval 1 day',
+        type: 'table',
+        sql: 'select id, amount from models.events',
       },
     })) as Record<string, unknown> & { lintWarnings?: SqlLintWarning[] }
     expect(added.applied).toBe(true)

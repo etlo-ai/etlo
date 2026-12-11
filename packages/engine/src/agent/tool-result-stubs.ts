@@ -1,35 +1,77 @@
 import { getToolName, isToolUIPart } from 'ai'
 import type { AgentUIMessage } from './agent.ts'
+import type { AgentToolName } from './loadouts.ts'
 import { latestUserIndex } from './message-context.ts'
 
 const STUB_THRESHOLD_CHARS = 1_000
 const MAX_LISTED = 8
 
-const READ_ONLY_TOOLS = new Set([
-  'list_tables',
-  'run_query',
-  'get_project',
-  'get_dashboard',
-  'get_draft',
-  'get_model',
-  'get_lineage',
-  'list_metrics',
-  'query_metric',
-  'get_connector',
-  'get_stream',
-  'connector_reference',
-  'theme_reference',
-  'read_guide',
-  'sync_status',
-  'sync_history',
-  'sync_trace',
-  'list_source_tables',
-  'read_url',
-  'search_community',
-  'list_requests',
-  'read_response',
-  'read_page',
-])
+export const TOOL_STUB_ACCESS = {
+  add_block: 'write',
+  add_source: 'write',
+  click_on_page: 'write',
+  connector_reference: 'read',
+  delete_connector: 'write',
+  delete_dashboard: 'write',
+  delete_dashboard_folder: 'write',
+  delete_metric: 'write',
+  delete_model: 'write',
+  delete_source: 'write',
+  get_connector: 'read',
+  get_dashboard: 'read',
+  get_draft: 'read',
+  get_lineage: 'read',
+  get_model: 'read',
+  get_project: 'read',
+  get_stream: 'read',
+  go_to_page: 'write',
+  list_metrics: 'read',
+  list_requests: 'read',
+  list_source_tables: 'read',
+  list_tables: 'read',
+  move_block: 'write',
+  move_dashboard_to_folder: 'write',
+  open_site: 'write',
+  patch_dashboard: 'write',
+  propose_theme: 'write',
+  query_metric: 'read',
+  read_guide: 'read',
+  read_page: 'read',
+  read_response: 'read',
+  read_url: 'read',
+  remove_block: 'write',
+  remove_filter: 'write',
+  remove_stream: 'write',
+  run_query: 'read',
+  save_connector: 'write',
+  save_dashboard: 'write',
+  save_dashboard_folder: 'write',
+  save_metric: 'write',
+  save_model: 'write',
+  save_models: 'write',
+  save_project_context: 'write',
+  save_stream: 'write',
+  scroll_page: 'write',
+  search_community: 'read',
+  set_dashboard: 'write',
+  set_filter: 'write',
+  set_source_streams: 'write',
+  set_table_cursor: 'write',
+  stop_sync: 'write',
+  sync_history: 'read',
+  sync_source: 'write',
+  sync_status: 'read',
+  sync_trace: 'read',
+  test_connector: 'write',
+  theme_reference: 'read',
+  update_block: 'write',
+  verify_query_rewrite: 'write',
+  wait_for_sign_in: 'write',
+} as const satisfies Record<AgentToolName, 'read' | 'write'>
+
+function isReadOnlyTool(tool: string): boolean {
+  return (TOOL_STUB_ACCESS as Record<string, 'read' | 'write' | undefined>)[tool] === 'read'
+}
 
 interface ToolResultStub {
   omitted: true
@@ -40,7 +82,7 @@ interface ToolResultStub {
 }
 
 function stubNote(tool: string) {
-  if (READ_ONLY_TOOLS.has(tool)) {
+  if (isReadOnlyTool(tool)) {
     return `Earlier turn's ${tool} result omitted to save context. Call ${tool} again if you need the full result.`
   }
   return `Earlier turn's ${tool} result omitted to save context. Do not re-call this write tool; use a read tool if you need the current state.`

@@ -120,6 +120,20 @@ export function wrapInlineProofSource(source: string): string {
   return `export default async function (${INLINE_CONTEXT_BINDINGS}) {\n${source}\n}\n`
 }
 
+export function parseViewportFlag(raw: string | undefined): { width?: number; height?: number } {
+  if (!raw) return {}
+  const match = /^(\d+)x(\d+)$/i.exec(raw.trim())
+  if (!match) {
+    throw new Error(`Invalid --viewport "${raw}": expected WxH (for example 900x700)`)
+  }
+  const width = Number(match[1])
+  const height = Number(match[2])
+  if (width < 320 || height < 240) {
+    throw new Error(`Invalid --viewport "${raw}": width must be >= 320 and height >= 240`)
+  }
+  return { width, height }
+}
+
 const worktreeRoot = resolve(import.meta.dir, '..')
 
 interface RunOptions {
@@ -129,6 +143,8 @@ interface RunOptions {
   cleanWorkspace: boolean
   built: boolean
   rebuild: boolean
+  width?: number
+  height?: number
   colorScheme: ProofColorScheme
   outDir: string
 }
@@ -149,6 +165,7 @@ function parseProofCli(argv: string[]) {
       dark: { type: 'boolean', default: false },
       light: { type: 'boolean', default: false },
       out: { type: 'string' },
+      viewport: { type: 'string' },
       selector: { type: 'string' },
       'expand-scroll': { type: 'boolean', default: false },
       stdin: { type: 'boolean', default: false },
@@ -211,6 +228,8 @@ async function runQuickCommand<Payload extends Record<string, unknown>>(
     const session = await openProofSessionPage(runtime.browser, {
       baseUrl: webUrl,
       outDir: options.outDir,
+      width: options.width,
+      height: options.height,
       colorScheme: options.colorScheme,
       authMode: options.flags.auth,
     })
@@ -430,6 +449,8 @@ async function runWalkCommand(
       browser: runtime.browser,
       webUrl,
       outDir: options.outDir,
+      width: options.width,
+      height: options.height,
       colorScheme: options.colorScheme,
       authMode: options.flags.auth,
       seed: walkConfig.seed,
@@ -543,12 +564,15 @@ async function main() {
   const parsed = parseProofCli(process.argv.slice(2))
   const [command, argument] = parsed.positionals
   const outDir = parsed.values.out ? resolve(parsed.values.out) : defaultOutDir()
+  const viewport = parseViewportFlag(parsed.values.viewport)
   const shared = {
     flags: parsed.flags,
     fresh: parsed.values.fresh,
     cleanWorkspace: parsed.values['clean-workspace'],
     built: parsed.values.built,
     rebuild: parsed.values.rebuild,
+    width: viewport.width,
+    height: viewport.height,
     colorScheme: parsed.colorScheme,
     outDir,
   }

@@ -76,6 +76,7 @@ export interface AgentTurnRunnerOptions {
   mcp: McpRoute
   timezone: () => Timezone
   projectContext: (principal: Principal) => Promise<ProjectContext>
+  workspaceSnapshot?: (principal: Principal) => Promise<string | undefined>
 }
 
 type Ending = ReturnType<typeof Promise.withResolvers<TurnEnding>>
@@ -87,6 +88,7 @@ export class AgentTurnRunner {
   private readonly mcp: McpRoute
   private readonly timezone: () => Timezone
   private readonly projectContext: (principal: Principal) => Promise<ProjectContext>
+  private readonly workspaceSnapshot: AgentTurnRunnerOptions['workspaceSnapshot']
 
   constructor(options: AgentTurnRunnerOptions) {
     this.turns = options.turns
@@ -95,6 +97,7 @@ export class AgentTurnRunner {
     this.mcp = options.mcp
     this.timezone = options.timezone
     this.projectContext = options.projectContext
+    this.workspaceSnapshot = options.workspaceSnapshot
   }
 
   async start(principal: Principal, request: AgentTurnRequest) {
@@ -103,7 +106,10 @@ export class AgentTurnRunner {
     const scope = { draft: draftScopeOf(request, id), keepsThemes: request.themes !== undefined }
     const validated = await validMessages(request.messages, await this.tools(principal, scope))
     const { record: thread, messages: stored } = await this.turns.openThread(principal, request.threadId)
-    const messages = withContexts(validated, request, stored)
+    const shouldSnapshot =
+      stored.length === 0 && validated.length === 1 && !request.editor && !request.explore
+    const workspace = shouldSnapshot ? await this.workspaceSnapshot?.(principal) : undefined
+    const messages = withContexts(validated, request, stored, workspace)
     const turn: OpenTurn = {
       principal,
       id,

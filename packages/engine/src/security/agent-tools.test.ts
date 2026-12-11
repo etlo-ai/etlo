@@ -52,6 +52,7 @@ const MEMBER_TOOLS = [
   'save_models',
   'delete_model',
   'save_dashboard',
+  'patch_dashboard',
   'delete_dashboard',
   'save_dashboard_folder',
   'move_dashboard_to_folder',
@@ -315,6 +316,23 @@ describe('sql-lint read-only, secret masking, and permission boundaries', () => 
     expect(JSON.stringify(warnings)).not.toContain(secret)
     expect(warnings[0]?.where).toContain('***')
 
+    const filterSecretWarnings = await engine.lintDashboard(owner, {
+      id: 'board',
+      title: 'Board',
+      filters: [{ id: 'region', label: 'Region', type: 'select', default: { exclude: [secret] } }],
+      blocks: [
+        {
+          id: 'global_kpi',
+          title: 'Global',
+          type: 'kpi',
+          sql: 'select count(*) as value from models.events',
+          ignoresFilters: true,
+        },
+      ],
+    })
+    expect(filterSecretWarnings.map((w) => w.code)).toContain('ignores-filters-keeps-defaults')
+    expect(JSON.stringify(filterSecretWarnings)).not.toContain(secret)
+
     const { model: readModel, prompts: readPrompts } = scriptedModel([
       step({ tool: 'get_dashboard', input: { id: 'secret_board' } }),
       step({ text: 'Done.' }),
@@ -353,6 +371,29 @@ describe('sql-lint read-only, secret masking, and permission boundaries', () => 
     expect(dashOut.lintWarnings).toHaveLength(1)
     expect(JSON.stringify(dashOut.lintWarnings)).not.toContain(secret)
     expect(dashOut.lintWarnings?.[0]?.where).toContain('***')
+
+    const exploreWarnings = await maskedEngine.lintDashboard(
+      owner,
+      {
+        id: 'secret_board',
+        title: 'Board',
+        filters: [],
+        blocks: [
+          {
+            id: `w_${secret}`,
+            title: 'Secret chart',
+            type: 'bar',
+            x: 'id',
+            y: 'n',
+            sql: 'select id, count(*) as n from models.events group by 1',
+          },
+        ],
+      },
+      { touchedWidgetIds: new Set([`w_${secret}`]) },
+    )
+    expect(exploreWarnings.some((w) => w.code === 'missing-explore-rows')).toBe(true)
+    expect(JSON.stringify(exploreWarnings)).not.toContain(secret)
+    expect(JSON.stringify(exploreWarnings)).toContain('***')
 
     const sourcesDir = join(engine.root, 'sources')
     await chmod(sourcesDir, 0o000)

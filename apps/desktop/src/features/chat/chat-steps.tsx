@@ -24,6 +24,7 @@ import {
 import { AddedSourceCard } from '~/features/chat/added-source-card'
 import { ConnectorToolStep } from '~/features/chat/connector-tool-steps'
 import { DashboardCard } from '~/features/chat/dashboard-card'
+import { buildQueryStep } from '~/features/chat/query-step-view'
 import { RewriteBenchmarkCard } from '~/features/chat/rewrite-benchmark-card'
 import { siteStepTitle } from '~/features/chat/site-step-title'
 import {
@@ -36,7 +37,6 @@ import {
 } from '~/features/chat/tool-line'
 import {
   draftEditTitle,
-  firstLine,
   folderStepTitle,
   lineageTitle,
   metricStepTitle,
@@ -195,23 +195,7 @@ function finishedOutput<P extends ToolPart>(
 }
 
 function queryStepView(part: Extract<ToolPart, { type: 'tool-run_query' }>): StepView {
-  const sql = part.input?.sql
-  const output = finishedOutput(part)
-  return {
-    icon: <DataIcon />,
-    title: sql ? `Queried ${firstLine(sql)}` : 'Writing query',
-    detail: sql && (
-      <div className="flex flex-col gap-2">
-        <SqlBlock sql={sql} complete={part.state !== 'input-streaming'} />
-        {output && (
-          <span className="text-muted-foreground">
-            {plural(output.rows.length, 'row')}
-            {output.truncated ? ' (truncated)' : ''}
-          </span>
-        )}
-      </div>
-    ),
-  }
+  return { icon: <DataIcon />, ...buildQueryStep(part, finishedOutput(part)) }
 }
 
 function saveModelsStepView(part: Extract<ToolPart, { type: 'tool-save_models' }>): StepView {
@@ -516,6 +500,11 @@ function stepViewOf(
     case 'tool-read_response':
     case 'tool-read_page':
       return { icon: <GlobeIcon />, title: siteStepTitle(part, running) }
+    case 'tool-patch_dashboard':
+      return {
+        icon: <WorkspaceIcon />,
+        title: `${done ? 'Updated' : 'Updating'} dashboard ${part.input?.id ?? ''}`.trim(),
+      }
     case 'tool-save_dashboard_folder':
     case 'tool-move_dashboard_to_folder':
     case 'tool-delete_dashboard_folder':

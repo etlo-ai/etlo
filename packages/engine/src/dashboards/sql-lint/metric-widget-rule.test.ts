@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { METRIC_WIDGETS } from '../../agent/project-instructions.ts'
+import { METRICS } from '../../agent/project-instructions.ts'
 import type { SqlAstStatement } from '../../db/sql-ast.ts'
 import type { DashboardDef, WidgetDef } from '../../shared/types.ts'
 import { cleanup, duckdbOf, openTestEngine } from '../../testing/harness.ts'
@@ -149,8 +149,8 @@ describe('prefer-metric-widget lint rule and agent metric guidance', () => {
   })
 
   test('documents dual-axis multi-metric charts and automatic large-model rollups in agent instructions', () => {
-    expect(METRIC_WIDGETS).toContain('mark: "line"')
-    expect(METRIC_WIDGETS).toContain('axis: "right"')
-    expect(METRIC_WIDGETS).toContain('rolled-up')
+    expect(METRICS).toContain('mark: "line"')
+    expect(METRICS).toContain('axis: "right"')
+    expect(METRICS).toContain('rolled-up')
   })
 })

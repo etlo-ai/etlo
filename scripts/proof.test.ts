@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { wrapInlineProofSource } from './proof'
+import { parseViewportFlag, wrapInlineProofSource } from './proof'
 import { findChromeBinary, waitForStreamMarker } from './proof/chrome'
 import {
   createSeededRng,
@@ -276,4 +276,12 @@ test('proofChecksFor selects built suite and specimen checks from changed paths'
   expect(proofChecksFor(['apps/desktop/src/features/data/data-view.tsx'])).toEqual(['run-built'])
   expect(proofChecksFor(['apps/desktop/src/components/ui/button.tsx'])).toEqual(['run-built', 'specimen'])
   expect(proofChecksFor(['packages/theme/src/tokens.ts'])).toEqual(['run-built', 'specimen'])
+})
+
+test('parseViewportFlag parses WxH viewports and rejects malformed or tiny dimensions', () => {
+  expect(parseViewportFlag(undefined)).toEqual({})
+  expect(parseViewportFlag('900x700')).toEqual({ width: 900, height: 700 })
+  expect(parseViewportFlag(' 1600X1000 ')).toEqual({ width: 1600, height: 1000 })
+  expect(() => parseViewportFlag('900')).toThrow('expected WxH')
+  expect(() => parseViewportFlag('200x200')).toThrow('width must be >= 320')
 })

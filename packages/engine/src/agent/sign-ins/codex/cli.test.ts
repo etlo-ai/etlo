@@ -209,7 +209,7 @@ test("Codex's thread switches its own tools off and names only Etlo's tools, pro
   }
   expect(config['agents.enabled']).toBe(false)
   expect(config.tool_output_token_limit).toBe(200_000)
-  expect(config.model_verbosity).toBe('medium')
+  expect(config.model_verbosity).toBe('low')
   expect(config['features.multi_agent_v2']).toBe(false)
   expect(config.web_search).toBe('disabled')
   expect(config['tools.update_plan.enabled']).toBe(false)

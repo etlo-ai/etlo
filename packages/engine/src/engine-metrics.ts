@@ -24,7 +24,8 @@ export interface RunMetricQueryContext {
 }
 
 export async function runEngineMetricQuery(
-  ctx: RunMetricQueryContext,
+  engine: Engine,
+  ctx: Omit<RunMetricQueryContext, 'engine'>,
   principal: Principal,
   input: MetricQueryInput,
   options: { signal?: AbortSignal; now?: Date } = {},
@@ -32,12 +33,13 @@ export async function runEngineMetricQuery(
   const execution = await ctx.metricQuery.run(input, options.signal)
   const reads = await ctx.lineage.metricQueryReads(execution.sql, execution.tables)
   const upstream = await ctx.lineage.upstreamOfQuery(reads)
-  const trust = await trustOf(ctx.engine, principal, upstream, options.now ?? ctx.projectClock.moment().now)
+  const trust = await trustOf(engine, principal, upstream, options.now ?? ctx.projectClock.moment().now)
   return { ...execution, trust }
 }
 
 export async function runEngineMetricQueryBatch(
-  ctx: RunMetricQueryContext,
+  engine: Engine,
+  ctx: Omit<RunMetricQueryContext, 'engine'>,
   principal: Principal,
   inputs: readonly MetricQueryInput[],
   options: { signal?: AbortSignal; now?: Date } = {},
@@ -57,7 +59,7 @@ export async function runEngineMetricQueryBatch(
     const pending = (async () => {
       const reads = await ctx.lineage.metricQueryReads(sql, tables)
       const upstream = await ctx.lineage.upstreamOfQuery(reads)
-      return trustOf(ctx.engine, principal, upstream, now)
+      return trustOf(engine, principal, upstream, now)
     })()
     trustCache.set(key, pending)
     return pending

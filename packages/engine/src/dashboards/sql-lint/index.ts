@@ -29,6 +29,7 @@ import {
   checkWidgetHotJson,
   type WidgetTableUsage,
 } from './etlo-rules.ts'
+import { checkWidgetExplore } from './explore-rules.ts'
 import { checkMissingTableReference, checkRedundantCountDistinct } from './extra-rules.ts'
 import {
   checkClusteringFilterMismatch,
@@ -55,14 +56,22 @@ import { checkOrderByDisablesClustering, checkUnclusteredRangeFilter } from './s
 import { checkPreferMetricWidget } from './metric-widget-rule.ts'
 import {
   checkBareFilterPlaceholder,
+  checkExcessiveTextBlocks,
+  checkGrainAutoDefault,
+  checkIgnoresFiltersDefaults,
   checkMissingClock,
   checkMissingTimeOrder,
   checkRedundantFilterMap,
+  checkSelectBlankDefault,
   checkShortTableHeight,
   checkSlowJoinPlan,
   checkUnboundedChartRows,
   checkUnboundedTable,
 } from './widget-rules.ts'
+
+export interface LintDashboardOptions {
+  touchedWidgetIds?: ReadonlySet<string>
+}
 
 export {
   compileWidgetForProfile,
@@ -87,13 +96,14 @@ function runCoreQueryRules(
   ctx: LintSharedContext,
   where: string,
   planOptions?: PhysicalPlanRuleOptions,
+  builtRows?: number,
 ): SqlLintWarning[] {
   return [
     ...checkMissingTableReference(statements, ctx.catalog, where),
     ...checkMissingDeletedFilter(statements, ctx.catalog, where),
     ...checkUtcTimestampBucket(statements, ctx.catalog, ctx.timezone, where),
     ...checkNonSargableTimeWhere(statements, ctx.catalog, where, planJson),
-    ...checkSlowJoinPlan(planJson, statements, where),
+    ...checkSlowJoinPlan(planJson, statements, where, builtRows),
     ...checkRowNumberDedup(statements, ctx.catalog, where, planJson),
     ...checkRedundantCountDistinct(statements, ctx.catalog, where),
     ...checkPhysicalPlanRules(planJson, statements, ctx.catalog, where, planOptions),
@@ -144,13 +154,18 @@ async function lintWidgetWithContext(
   ctx: LintSharedContext,
   filters: DashboardDef['filters'],
   widget: WidgetDef,
+  checkExplore = false,
   metricAsts?: ReadonlyMap<string, readonly SqlAstStatement[]>,
 ): Promise<WidgetLintOutcome> {
   const where = `widget:${widget.id}`
   const layoutWarnings = checkShortTableHeight(widget, where)
   if (isMetricWidget(widget)) {
     return {
-      warnings: [...layoutWarnings, ...checkRedundantFilterMap(widget, filters, where)],
+      warnings: [
+        ...layoutWarnings,
+        ...checkRedundantFilterMap(widget, filters, where),
+        ...checkIgnoresFiltersDefaults(widget, filters, where),
+      ],
       usage: null,
       statements: null,
     }
@@ -178,12 +193,16 @@ async function lintWidgetWithContext(
     ...runCoreQueryRules(parsed.statements, planJson, ctx, where),
     ...checkUnclusteredRangeFilter(planJson, parsed.statements, ctx.catalog, storage, where),
     ...checkMissingClock(parsed.statements, ctx.catalog, widget, where),
+    ...(checkExplore
+      ? checkWidgetExplore(parsed.statements, ctx.catalog, ctx.catalogEntries, widget, where)
+      : []),
     ...checkMissingTimeOrder(parsed.statements, widget, compiled.hasGrainPlaceholder, where),
     ...checkUnboundedTable(parsed.statements, ctx.catalog, widget, where, planJson),
     ...checkUnboundedChartRows(parsed.statements, ctx.catalog, widget, where, planJson),
     ...checkUnboundedKpiPeriod(rawWidgetSql, parsed.statements, ctx.catalog, where),
     ...checkBareFilterPlaceholder(rawWidgetSql, filters, where),
     ...preferMetric,
+    ...checkIgnoresFiltersDefaults(widget, filters, where),
     ...checkWidgetHotJson(parsed.statements, ctx.catalog, where),
     ...runRollupQueryRules(parsed.statements, ctx, where),
   ]
@@ -245,7 +264,7 @@ export async function lintModelSql(env: SqlLintEnv, input: LintModelSqlInput): P
     const outputColumns = outputColumnsOfModel(input.name, parsed.statements, ctx.catalog)
     const clusteredColumn = clusteredColumnForModel(input.name, outputColumns, storage, input.partitionBy)
     const warnings = [
-      ...runCoreQueryRules(parsed.statements, planJson, ctx, where, { allowApprox: false }),
+      ...runCoreQueryRules(parsed.statements, planJson, ctx, where, { allowApprox: false }, input.builtRows),
       ...checkWideSelectStar(parsed.statements, ctx.catalog, where),
       ...checkJoinFanout(parsed.statements, ctx.catalog, input.builtRows, where),
       ...checkOrderByDisablesClustering(parsed.statements, ctx.catalog, input.builtRows, where),
@@ -349,9 +368,18 @@ function checkFilterOptionsPlaceholders(filters: DashboardDef['filters']): SqlLi
   return warnings
 }
 
-export async function lintDashboard(env: SqlLintEnv, dashboard: DashboardDef): Promise<SqlLintWarning[]> {
+export async function lintDashboard(
+  env: SqlLintEnv,
+  dashboard: DashboardDef,
+  options?: LintDashboardOptions,
+): Promise<SqlLintWarning[]> {
   try {
-    const filterWarnings = checkFilterOptionsPlaceholders(dashboard.filters)
+    const filterWarnings = [
+      ...checkFilterOptionsPlaceholders(dashboard.filters),
+      ...checkSelectBlankDefault(dashboard.filters),
+      ...checkGrainAutoDefault(dashboard.filters),
+      ...checkExcessiveTextBlocks(dashboard),
+    ]
     const widgets = dashboard.blocks.filter(isWidget)
     if (widgets.length === 0) return redactWarnings(env, filterWarnings)
     const [ctx, metricAsts, widgetDurationsMs] = await Promise.all([
@@ -360,7 +388,14 @@ export async function lintDashboard(env: SqlLintEnv, dashboard: DashboardDef): P
       dashboardDurationMap(env, dashboard.id),
     ])
     const outcomes = await mapConcurrent(widgets, WIDGET_LINT_CONCURRENCY, (widget) =>
-      lintWidgetWithContext(env, ctx, dashboard.filters, widget, metricAsts),
+      lintWidgetWithContext(
+        env,
+        ctx,
+        dashboard.filters,
+        widget,
+        options?.touchedWidgetIds?.has(widget.id) ?? false,
+        metricAsts,
+      ),
     )
     const { usages, readerAsts } = collectDashboardReaders(dashboard.id, widgets, outcomes, metricAsts)
     const warnings = [
@@ -379,6 +414,7 @@ export async function lintWidgetBlock(
   env: SqlLintEnv,
   dashboard: DashboardDef,
   block: BlockDef,
+  options?: { checkExplore?: boolean },
 ): Promise<SqlLintWarning[]> {
   if (!isWidget(block)) return []
   try {
@@ -386,7 +422,14 @@ export async function lintWidgetBlock(
       loadLintSharedContext(env, false),
       env.metricAsts ? env.metricAsts() : Promise.resolve(undefined),
     ])
-    const outcome = await lintWidgetWithContext(env, ctx, dashboard.filters, block, metricAsts)
+    const outcome = await lintWidgetWithContext(
+      env,
+      ctx,
+      dashboard.filters,
+      block,
+      options?.checkExplore ?? false,
+      metricAsts,
+    )
     return redactWarnings(env, outcome.warnings)
   } catch {
     return []

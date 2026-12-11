@@ -15,6 +15,13 @@ import {
   checkWidgetHotJson,
 } from './etlo-rules.ts'
 import type { SqlLintWarning } from './rules.ts'
+import { checkWidgetExplore } from './explore-rules.ts'
+import {
+  checkExcessiveTextBlocks,
+  checkGrainAutoDefault,
+  checkIgnoresFiltersDefaults,
+  checkSelectBlankDefault,
+} from './widget-rules.ts'
 
 afterEach(cleanup)
 
@@ -169,8 +176,8 @@ describe('etlo-native rules', () => {
       ),
     ).toEqual([])
     expect(
-      checkUnboundedKpiPeriod(raw, await stmts(comp.replace('raw.orders', 'raw.small')), catalog, 'w'),
-    ).toEqual([])
+      codes(checkUnboundedKpiPeriod(raw, await stmts(comp.replace('raw.orders', 'raw.small')), catalog, 'w')),
+    ).toEqual(['unbounded-kpi-period'])
   })
 
   test('widget-hot-json', async () => {
@@ -237,6 +244,157 @@ describe('etlo-native rules', () => {
       await run([
         'select region, payload, notes, tags, sum(amount) as s from models.wide group by 1, 2, 3, 4',
       ]),
+    ).toEqual([])
+  })
+
+  test('dashboard filter and layout mechanical lints (ignoresFilters defaults, blank select, grain auto, text blocks)', () => {
+    const filters = [
+      { id: 'period', label: 'Period', type: 'date_range' as const, default: 'last_30_days' },
+      { id: 'grain', label: 'Grain', type: 'grain' as const },
+      { id: 'region', label: 'Region', type: 'select' as const, default: { exclude: ['Internal'] } },
+      { id: 'owner', label: 'Owner', type: 'select' as const, multiple: true, default: [null, ''] },
+    ]
+    const kpi = { id: 'global', title: 'Global', type: 'kpi' as const, metric: 'rev', ignoresFilters: true }
+    expect(codes(checkIgnoresFiltersDefaults(kpi, filters, 'widget:global'))).toEqual([
+      'ignores-filters-keeps-defaults',
+    ])
+    expect(
+      checkIgnoresFiltersDefaults({ ...kpi, ignoresFilters: ['region'] }, filters, 'widget:global'),
+    ).toEqual([])
+    expect(codes(checkSelectBlankDefault(filters))).toEqual(['select-blank-default'])
+    expect(codes(checkGrainAutoDefault(filters))).toEqual(['grain-missing-auto-default'])
+    expect(
+      checkGrainAutoDefault([
+        { id: 'period', label: 'Period', type: 'date_range', default: 'last_30_days' },
+        { id: 'grain', label: 'Grain', type: 'grain', default: 'auto' },
+      ]),
+    ).toEqual([])
+    expect(
+      codes(
+        checkExcessiveTextBlocks({
+          id: 'noisy',
+          title: 'Noisy',
+          blocks: [{ id: 't1', type: 'text', markdown: 'A' }, { id: 't2', type: 'text', markdown: 'B' }, kpi],
+        }),
+      ),
+    ).toEqual(['excessive-text-blocks'])
+  })
+
+  test('missing-explore-rows and missing-explore-breakdowns enforce Explore metadata with clean exclusions', async () => {
+    const entries: CatalogEntry[] = [
+      {
+        table: 'models.orders',
+        rows: 1_000,
+        columns: [
+          'order_id INTEGER',
+          'created_at TIMESTAMP',
+          'amount DOUBLE',
+          'region VARCHAR',
+          'plan VARCHAR',
+        ],
+      },
+      {
+        table: 'models.totals',
+        rows: 24,
+        columns: ['month DATE', 'revenue DOUBLE', 'orders INTEGER'],
+      },
+    ]
+    const catalog = buildCatalogIndex(entries)
+    const plainSql = await stmts('select region, sum(amount) as rev from models.orders group by 1')
+    const unionSql = await stmts(
+      "select 'A' as step, sum(amount) as v from models.orders union all select 'B', 1",
+    )
+    const totalsSql = await stmts('select month, revenue from models.totals order by 1')
+
+    expect(
+      codes(
+        checkWidgetExplore(
+          plainSql,
+          catalog,
+          entries,
+          { id: 'rev', title: 'Rev', type: 'bar', x: 'region', y: 'rev', sql: 'select 1' },
+          'widget:rev',
+        ),
+      ),
+    ).toEqual(['missing-explore-rows'])
+    expect(
+      checkWidgetExplore(
+        plainSql,
+        catalog,
+        entries,
+        { id: 'tbl', title: 'Tbl', type: 'table', sql: 'select 1' },
+        'widget:tbl',
+      ),
+    ).toEqual([])
+    expect(
+      checkWidgetExplore(
+        plainSql,
+        catalog,
+        entries,
+        { id: 'wf', title: 'WF', type: 'waterfall', x: 'step', y: 'v', sql: 'select 1' },
+        'widget:wf',
+      ),
+    ).toEqual([])
+    expect(
+      checkWidgetExplore(
+        unionSql,
+        catalog,
+        entries,
+        { id: 'u', title: 'U', type: 'bar', x: 'step', y: 'v', sql: 'select 1' },
+        'widget:u',
+      ),
+    ).toEqual([])
+
+    const withRows = {
+      id: 'rev',
+      title: 'Rev',
+      type: 'bar' as const,
+      x: 'region',
+      y: 'rev',
+      rows: 'select order_id, region, plan, amount from models.orders',
+      sql: 'select region, sum(amount) as rev from rows group by 1',
+    }
+    const bdWarn = checkWidgetExplore(plainSql, catalog, entries, withRows, 'widget:rev')
+    expect(codes(bdWarn)).toEqual(['missing-explore-breakdowns'])
+    expect(bdWarn[0]?.fix).toContain('plan')
+
+    expect(
+      checkWidgetExplore(
+        plainSql,
+        catalog,
+        entries,
+        { ...withRows, breakdowns: [{ column: 'plan' }] },
+        'widget:rev',
+      ),
+    ).toEqual([])
+    expect(
+      checkWidgetExplore(plainSql, catalog, entries, { ...withRows, y: ['rev', 'orders'] }, 'widget:rev'),
+    ).toEqual([])
+    expect(
+      checkWidgetExplore(
+        plainSql,
+        catalog,
+        entries,
+        { ...withRows, type: 'pivot', series: 'plan' },
+        'widget:rev',
+      ),
+    ).toEqual([])
+    expect(
+      checkWidgetExplore(
+        totalsSql,
+        catalog,
+        entries,
+        {
+          id: 'tot',
+          title: 'Tot',
+          type: 'line',
+          x: 'month',
+          y: 'revenue',
+          rows: 'select month, revenue from models.totals',
+          sql: 'select month, sum(revenue) as revenue from rows group by 1 order by 1',
+        },
+        'widget:tot',
+      ),
     ).toEqual([])
   })
 })

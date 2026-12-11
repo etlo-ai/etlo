@@ -10,7 +10,7 @@ import { CONNECTORS, CONNECTOR_AUTHORING_GUIDE, CONNECTORS_MEMBER } from './conn
 import { connectorReferencePart } from './connector-reference.ts'
 import { EDITING, type DraftScope } from './editor-tools.ts'
 import { CAPABILITIES, gateFromContext, gateFromScope, loadoutFor } from './loadouts.ts'
-import { DELETING, DELETING_MEMBER, HOW_TO_WORK, METRICS, METRIC_WIDGETS } from './project-instructions.ts'
+import { DELETING, DELETING_MEMBER, HOW_TO_WORK, METRICS } from './project-instructions.ts'
 import {
   DUCKDB_DIALECT_RULE,
   LOCAL_TIME_AND_DATE_RULE,
@@ -30,9 +30,9 @@ const THEMES: ThemesInUse = { appearance: 'dark', light: STOCK_THEME, dark: CLAY
 const DRAFT: DraftScope = { dashboardId: 'sales', turnId: 'turn-1' }
 
 const BUDGET_CHARS = {
-  ownerChat: 16_800,
-  memberChat: 15_800,
-  editor: 12_500,
+  ownerChat: 7_500,
+  memberChat: 6_800,
+  editor: 5_000,
   mcp: MAX_MCP_INSTRUCTIONS_CHARS,
 } as const
 
@@ -190,7 +190,7 @@ describe('capability loadout tool-to-instruction parity', () => {
       editor: {},
     })
     expect(editorPrompt).toContain(EDITING)
-    expect(editorPrompt).toContain(METRIC_WIDGETS)
+    expect(editorPrompt).toContain('Prefer governed metric widgets')
     expect(editorPrompt).not.toContain(HOW_TO_WORK)
     expect(editorPrompt).not.toContain(METRICS)
     expect(editorPrompt).not.toContain(CONNECTORS)

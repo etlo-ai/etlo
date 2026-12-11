@@ -6,6 +6,7 @@ import { CliProcesses } from './agent/sign-ins/processes.ts'
 import { assertPermission, type Principal } from './auth/principal.ts'
 import { ConnectorPids } from './connector-process/connector-pids.ts'
 import { UnconfirmedHosts } from './connectors/host-binding.ts'
+import { applyDashboardEdits as applyEdits, type DraftEdit } from './dashboards/draft-edits.ts'
 import { isWidget } from './dashboards/layout.ts'
 import type { QueryRewriteOptions, QueryRewriteVerification } from './dashboards/query-equivalence.ts'
 import type { QueryProfileSummary } from './dashboards/query-profile.ts'
@@ -15,6 +16,7 @@ import {
   lintMetricDef as runLintMetricDef,
   lintModelSql as runLintModelSql,
   lintWidgetBlock as runLintWidgetBlock,
+  type LintDashboardOptions,
   type LintModelSqlInput,
   type SqlLintEnv,
   type SqlLintWarning,
@@ -227,17 +229,7 @@ export class Engine extends EngineProjectBase {
     options: { signal?: AbortSignal; now?: Date } = {},
   ): Promise<MetricQueryResult> {
     assertPermission(principal, 'read')
-    return runEngineMetricQuery(
-      {
-        engine: this,
-        lineage: this.parts.lineage,
-        projectClock: this.parts.projectClock,
-        metricQuery: this.parts.metricQuery,
-      },
-      principal,
-      input,
-      options,
-    )
+    return runEngineMetricQuery(this, this.parts, principal, input, options)
   }
 
   async queryMetricBatch(
@@ -246,18 +238,7 @@ export class Engine extends EngineProjectBase {
     options: { signal?: AbortSignal; now?: Date } = {},
   ): Promise<{ results: MetricBatchItemResult[] }> {
     assertPermission(principal, 'read')
-    return runEngineMetricQueryBatch(
-      {
-        engine: this,
-        lineage: this.parts.lineage,
-        projectClock: this.parts.projectClock,
-        metricQuery: this.parts.metricQuery,
-        maskHttpError: this.parts.maskHttpError,
-      },
-      principal,
-      inputs,
-      options,
-    )
+    return runEngineMetricQueryBatch(this, this.parts, principal, inputs, options)
   }
 
   async exploreMetric(
@@ -290,15 +271,16 @@ export class Engine extends EngineProjectBase {
   private readonly storageClusteringCache: StorageClusteringCache = new Map()
 
   private sqlDiagnosticsDeps(): SqlDiagnosticsDeps {
+    const { lineage, revisions, projectClock, maskAll } = this.parts
     return {
       db: this.db,
       meta: this.meta,
       workspace: this.workspace,
-      lineage: this.parts.lineage,
-      revisions: this.parts.revisions,
-      projectClock: this.parts.projectClock,
+      lineage,
+      revisions,
+      projectClock,
       storageCache: this.storageClusteringCache,
-      maskAll: this.parts.maskAll,
+      maskAll,
     }
   }
 
@@ -311,9 +293,23 @@ export class Engine extends EngineProjectBase {
     return runLintModelSql(this.sqlLintEnv(), input)
   }
 
-  async lintDashboard(principal: Principal, dashboard: DashboardDef): Promise<SqlLintWarning[]> {
+  async applyDashboardEdits(principal: Principal, id: string, edits: readonly DraftEdit[]) {
+    assertPermission(principal, 'edit')
+    const current = await this.dashboardDefinition(principal, id)
+    if (!current) {
+      const known = (await this.dashboardList(principal)).map((d) => d.id).join(', ') || 'none'
+      throw new Error(`Unknown dashboard "${id}". Dashboards: ${known}`)
+    }
+    return applyEdits(current, id, edits)
+  }
+
+  async lintDashboard(
+    principal: Principal,
+    dashboard: DashboardDef,
+    options?: LintDashboardOptions,
+  ): Promise<SqlLintWarning[]> {
     assertPermission(principal, 'read')
-    return runLintDashboard(this.sqlLintEnv(), dashboard)
+    return runLintDashboard(this.sqlLintEnv(), dashboard, options)
   }
 
   async modelBuildTimings(principal: Principal): Promise<ReadonlyMap<string, number>> {
@@ -352,7 +348,7 @@ export class Engine extends EngineProjectBase {
     const definition = await this.draftLifecycle.definition(principal.subject.id, dashboardId)
     const target = definition.blocks.find((candidate) => candidate.id === blockId)
     if (!target || !isWidget(target)) return []
-    return runLintWidgetBlock(this.sqlLintEnv(), definition, target)
+    return runLintWidgetBlock(this.sqlLintEnv(), definition, target, { checkExplore: true })
   }
 
   async lintDraftDashboard(principal: Principal, dashboardId: string): Promise<SqlLintWarning[]> {

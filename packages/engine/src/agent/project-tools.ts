@@ -1,15 +1,12 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import type { Principal } from '../auth/principal.ts'
-import type { QueryProfileSummary } from '../dashboards/query-profile.ts'
-import type { SaveCost } from '../dashboards/save-cost.ts'
 import type { Engine } from '../engine.ts'
+import { isDerivedMetric, type MetricDef } from '../shared/metrics.ts'
 import type { ModelChecksDetail } from '../shared/model-checks.ts'
 import { truncateCells } from '../shared/truncate-cells.ts'
 import type { BlockDef, DashboardDef, ModelDef } from '../shared/types.ts'
-import { normalizeBlocks } from '../workspace/dashboard-file.ts'
 import { dashboardShape } from '../workspace/dashboard-shape.ts'
-import { isDerivedMetric, type MetricDef } from '../shared/metrics.ts'
 import {
   modelChecksListSchema,
   modelDescriptionSchema,
@@ -17,10 +14,16 @@ import {
   modelNotesSchema,
   partitionBySchema,
 } from '../workspace/model-checks-file.ts'
-import { PROJECT_CONTEXT_FILE } from '../workspace/project-context.ts'
+import { patchDashboardInputSchema, patchDashboardWithFeedback } from './dashboard-patch.ts'
 import { MAX_MODELS_PER_READ, readModels } from './model-reads.ts'
 import { saveModelsTool } from './model-writes.ts'
 import { namesOrNone } from './names.ts'
+import {
+  saveDashboardWithFeedback,
+  saveModelWithFeedback,
+  saveProjectContextWithFeedback,
+  withValueChanges,
+} from './project-tool-feedback.ts'
 import { offStreamsField } from './source-tools.ts'
 
 type ListedConnector = Awaited<ReturnType<Engine['connectorList']>>[number]
@@ -96,9 +99,52 @@ function blockOverview(block: BlockDef) {
   return { id: block.id, type: block.type, title: block.title }
 }
 
-function dashboardOverview({ id, title, filters, blocks }: DashboardDef) {
+const COMPACT_DASHBOARD_THRESHOLD = 5
+const MAX_BATCH_QUERIES = 6
+
+function dashboardOverview({ id, title, filters, blocks }: DashboardDef, compact: boolean) {
   const named = filters?.map((filter) => ({ id: filter.id, label: filter.label, type: filter.type }))
-  return { id, title, ...(named ? { filters: named } : {}), blocks: blocks.map(blockOverview) }
+  return {
+    id,
+    title,
+    ...(named ? { filters: named } : {}),
+    ...(compact ? { blockCount: blocks.length } : { blocks: blocks.map(blockOverview) }),
+  }
+}
+
+async function runSingleQuery(engine: Engine, principal: Principal, sql: string, maxRows?: number) {
+  const started = performance.now()
+  const result = await engine.query(principal, sql, maxRows ?? 50)
+  const durationMs = Math.round(performance.now() - started)
+  const [lintWarnings, profile] = await Promise.all([
+    engine.lintAdHocSql(principal, sql).catch(() => []),
+    durationMs >= SLOW_QUERY_PROFILE_MS
+      ? engine.profileSql(principal, sql, 3_000).catch(() => null)
+      : Promise.resolve(null),
+  ])
+  return {
+    columns: result.columns.map((c) => `${c.name} ${c.type}`),
+    rows: truncateCells(result.rows, 200, { nested: false }),
+    truncated: result.truncated,
+    durationMs,
+    ...(lintWarnings.length > 0 ? { lintWarnings } : {}),
+    ...(profile ? { profile } : {}),
+  }
+}
+
+function filterCatalog(
+  tables: Awaited<ReturnType<Engine['catalog']>>,
+  schema: string | undefined,
+  search: string | undefined,
+) {
+  const schemaPrefix = schema?.trim().toLowerCase()
+  const needle = search?.trim().toLowerCase()
+  return tables.filter((entry) => {
+    const name = entry.table.toLowerCase()
+    if (schemaPrefix && !name.startsWith(`${schemaPrefix}.`)) return false
+    if (needle && !name.includes(needle)) return false
+    return true
+  })
 }
 
 async function dashboardDefinition(engine: Engine, principal: Principal, id: string) {
@@ -119,69 +165,53 @@ async function dashboardDefinition(engine: Engine, principal: Principal, id: str
   }
 }
 
-const VALUE_CHANGE_CELL_CHARS = 200
 const SLOW_QUERY_PROFILE_MS = 500
-const SLOW_MODEL_PROFILE_MS = 5_000
-
-async function profileSlowModel(
-  engine: Engine,
-  principal: Principal,
-  name: string,
-  sql: string,
-  cost: SaveCost,
-): Promise<QueryProfileSummary | null> {
-  const own = cost.models.find((entry) => entry.name === name)
-  if (!own || own.buildMs < SLOW_MODEL_PROFILE_MS) return null
-  return engine.profileSql(principal, sql, 5_000).catch(() => null)
-}
-
-export async function withValueChanges<T extends object>(engine: Engine, principal: Principal, result: T) {
-  const valueChanges = structuredClone(await engine.turnValueChanges(principal))
-  for (const widget of valueChanges.changed) {
-    for (const change of widget.changes) {
-      if (change.kind !== 'rows') continue
-      const rows = change.differing.map((differing) => differing.row)
-      truncateCells(rows, VALUE_CHANGE_CELL_CHARS, { nested: false })
-    }
-  }
-  return { ...result, valueChanges }
-}
 
 export function projectTools(engine: Engine, principal: Principal) {
   const inTurn = { changes: engine.turnChanges }
   return {
     list_tables: tool({
       description:
-        'List every table you can query (source tables and models) with row counts, column types, and compact column profiles (date ranges, low-cardinality distinct values, null rates).',
-      inputSchema: z.object({}),
-      execute: () => engine.catalog(principal, { profiles: true }),
+        'List queryable tables with row counts, column types, and compact column profiles (optional schema/search filter).',
+      inputSchema: z.object({
+        schema: z.string().optional(),
+        search: z.string().optional(),
+      }),
+      execute: async ({ schema, search }) =>
+        filterCatalog(await engine.catalog(principal, { profiles: true }), schema, search),
     }),
 
     run_query: tool({
       description:
-        'Run one read-only DuckDB SELECT and return up to 100 rows. Use it to explore data, check join keys and verify numbers.',
+        'Run one (sql) or up to 6 (queries) read-only DuckDB SELECTs in parallel (<= 100 rows each). Batch independent exploratory queries.',
       inputSchema: z.object({
-        sql: z.string(),
+        sql: z.string().optional(),
         maxRows: z.number().int().min(1).max(100).optional(),
+        queries: z
+          .array(
+            z.object({
+              label: z.string().optional(),
+              sql: z.string(),
+              maxRows: z.number().int().min(1).max(100).optional(),
+            }),
+          )
+          .min(1)
+          .max(MAX_BATCH_QUERIES)
+          .optional(),
       }),
-      execute: async ({ sql, maxRows }) => {
-        const started = performance.now()
-        const result = await engine.query(principal, sql, maxRows ?? 50)
-        const durationMs = Math.round(performance.now() - started)
-        const [lintWarnings, profile] = await Promise.all([
-          engine.lintAdHocSql(principal, sql).catch(() => []),
-          durationMs >= SLOW_QUERY_PROFILE_MS
-            ? engine.profileSql(principal, sql, 3_000).catch(() => null)
-            : Promise.resolve(null),
-        ])
-        return {
-          columns: result.columns.map((c) => `${c.name} ${c.type}`),
-          rows: truncateCells(result.rows, 200, { nested: false }),
-          truncated: result.truncated,
-          durationMs,
-          ...(lintWarnings.length > 0 ? { lintWarnings } : {}),
-          ...(profile ? { profile } : {}),
+      execute: async ({ sql, maxRows, queries }) => {
+        if (queries !== undefined) {
+          if (sql !== undefined) throw new Error('Send either sql or queries, not both.')
+          const results = await Promise.all(
+            queries.map(async (item) => ({
+              ...(item.label ? { label: item.label } : {}),
+              ...(await runSingleQuery(engine, principal, item.sql, item.maxRows ?? maxRows)),
+            })),
+          )
+          return { results }
         }
+        if (sql === undefined) throw new Error('Send sql or queries.')
+        return runSingleQuery(engine, principal, sql, maxRows)
       },
     }),
 
@@ -199,10 +229,7 @@ export function projectTools(engine: Engine, principal: Principal) {
 
     get_project: tool({
       description:
-        "An overview of the project: the connectors (built-in and the project's own, including those added from " +
-        'the community) and sources, the models (each with its description or first line, timeColumn, dimensions, partitionBy, buildMs, checks and check status), the governed metrics, the dashboards (title, filters and ' +
-        "each block's id, type and title), and dashboardFolders (sidebar folder ids, names, colors, and dashboard ids). It holds no SQL: get_dashboard reads a whole dashboard, get_model one " +
-        "or several models' SQL and sidecar metadata, list_metrics reads full metric definitions, get_connector a connector's outline and get_stream one of its streams.",
+        'Overview of connectors, sources, models (metadata/checks/buildMs), metrics, dashboards (titles/filters/blocks), and folders without SQL.',
       inputSchema: z.object({}),
       execute: async () => {
         const [
@@ -240,7 +267,9 @@ export function projectTools(engine: Engine, principal: Principal) {
           ),
           metrics: metricFiles.metrics.map(metricOverview),
           ...(metricFiles.unreadable.length > 0 ? { unreadableMetrics: metricFiles.unreadable } : {}),
-          dashboards: dashboards.map(dashboardOverview),
+          dashboards: dashboards.map((dashboard) =>
+            dashboardOverview(dashboard, dashboards.length > COMPACT_DASHBOARD_THRESHOLD),
+          ),
           dashboardFolders,
         }
       },
@@ -248,15 +277,14 @@ export function projectTools(engine: Engine, principal: Principal) {
 
     get_dashboard: tool({
       description:
-        "Read one dashboard's whole definition, as save_dashboard takes it: its filters and every block with its " +
-        'SQL and options, plus cachedQueryMs (default-filter widget timings) and any lintWarnings when present. Read the dashboard you change before saving it.',
+        'Read one existing dashboard (check get_project first if unsure it exists) with SQL, options, cachedQueryMs, and lintWarnings.',
       inputSchema: z.object({ id: z.string() }),
       execute: ({ id }) => dashboardDefinition(engine, principal, id),
     }),
 
     get_model: tool({
       description:
-        "Read one model's SQL, partitionBy, buildMs, checks, current check status, and any lintWarnings (name) or several models in one call (names), as save_model takes them (models/<name>.sql and models/<name>.json). Pass names whenever you need more than one model.",
+        'Read one (name) or several (names) models with SQL, sidecar metadata, checks, buildMs, and lintWarnings.',
       inputSchema: z.object({
         name: z.string().optional().describe('One model name'),
         names: z
@@ -281,10 +309,7 @@ export function projectTools(engine: Engine, principal: Principal) {
 
     save_model: tool({
       description:
-        'Create or replace models/<name>.sql (and optionally models/<name>.json checks, partitionBy, description, timeColumn, dimensions, and notes) and build it as models.<name>. ' +
-        'The SQL must be one SELECT. Omit any sidecar field to keep it unchanged; pass null (or [] for checks) to remove it. ' +
-        'Editing only metadata (description, timeColumn, dimensions, notes) skips rebuilding the DuckDB table. ' +
-        'On SQL error, invalid column reference, or blocking check failure, both files are rolled back and the error is returned.',
+        'Create/replace models/<name>.sql and optional sidecar metadata/checks/partitionBy (omit field to keep, null to clear; metadata-only skips rebuild). Rolls back on SQL or blocking-check error.',
       inputSchema: z.object({
         name: z.string().describe('lowercase snake_case'),
         sql: z.string(),
@@ -323,36 +348,7 @@ export function projectTools(engine: Engine, principal: Principal) {
             'Optional authoring caveats or domain notes for the model; omit to keep existing, pass null to clear',
           ),
       }),
-      execute: async ({ name, sql, checks, partitionBy, description, timeColumn, dimensions, notes }) => {
-        const options = {
-          ...inTurn,
-          ...(checks === undefined ? {} : { checks }),
-          ...(partitionBy === undefined ? {} : { partitionBy }),
-          ...(description === undefined ? {} : { description }),
-          ...(timeColumn === undefined ? {} : { timeColumn }),
-          ...(dimensions === undefined ? {} : { dimensions }),
-          ...(notes === undefined ? {} : { notes }),
-        }
-        const saved = await engine.saveModel(principal, name, sql, options)
-        const rowCount = await engine.turnRowCount(principal, saved.result.table)
-        const cost = engine.turnSaveCost(principal, saved.work)
-        const [reported, lintWarnings, profile] = await Promise.all([
-          withValueChanges(engine, principal, { ...saved.result, rowCount }),
-          engine.lintModelSql(principal, {
-            name,
-            sql,
-            builtRows: saved.result.rows,
-            partitionBy: saved.result.partitionBy,
-          }),
-          profileSlowModel(engine, principal, name, sql, cost),
-        ])
-        return {
-          ...reported,
-          cost,
-          ...(lintWarnings.length > 0 ? { lintWarnings } : {}),
-          ...(profile ? { profile } : {}),
-        }
-      },
+      execute: (input) => saveModelWithFeedback(engine, principal, inTurn, input),
     }),
 
     save_models: saveModelsTool(engine, principal, withValueChanges),
@@ -369,29 +365,16 @@ export function projectTools(engine: Engine, principal: Principal) {
 
     save_dashboard: tool({
       description:
-        'Create or replace a whole dashboard. To change one, read it with get_dashboard and send it complete with ' +
-        'your change. Every widget query is run first; if any fails, nothing is saved and the errors are returned.',
+        'Create a new dashboard or replace one whole. For targeted edits to an existing dashboard, prefer patch_dashboard instead. Every widget query is run first; if any fails, nothing is saved and the errors are returned.',
       inputSchema: dashboardShape,
-      execute: async (dashboard) => {
-        const normalized = normalizeBlocks(dashboard)
-        const saved = await engine.saveDashboard(principal, normalized, {
-          ...inTurn,
-          unresolvedWritten: 'refuse',
-        })
-        if (!('work' in saved)) return saved.result
-        const cost = engine.turnSaveCost(principal, saved.work)
-        const [reported, lintWarnings, profiles] = await Promise.all([
-          withValueChanges(engine, principal, saved.result),
-          engine.lintDashboard(principal, normalized),
-          engine.profileSlowDashboardWidgets(principal, normalized, cost),
-        ])
-        return {
-          ...reported,
-          cost,
-          ...(lintWarnings.length > 0 ? { lintWarnings } : {}),
-          ...(profiles.length > 0 ? { profiles } : {}),
-        }
-      },
+      execute: (dashboard) => saveDashboardWithFeedback(engine, principal, inTurn, dashboard),
+    }),
+
+    patch_dashboard: tool({
+      description:
+        'Patch an existing dashboard atomically (same block/filter shapes as save_dashboard; updateBlocks sends only changed fields, null clears, "inherit" clears grain). Read with get_dashboard first; nothing saves on error.',
+      inputSchema: patchDashboardInputSchema,
+      execute: (input) => patchDashboardWithFeedback(engine, principal, inTurn, input),
     }),
 
     delete_dashboard: tool({
@@ -405,7 +388,7 @@ export function projectTools(engine: Engine, principal: Principal) {
 
     save_project_context: tool({
       description:
-        'Create, update or clear the project context file (context.md) holding durable non-metric business rules (fiscal calendar, test-account exclusions, acronyms, caveats). Send the complete updated Markdown (at most 8 KB), preserving existing rules that still apply. Saved as part of this agent turn and undone with it.',
+        'Save or clear context.md (durable non-metric business rules, <= 8 KB Markdown; empty string clears).',
       inputSchema: z.object({
         markdown: z
           .string()
@@ -413,14 +396,7 @@ export function projectTools(engine: Engine, principal: Principal) {
             'Complete plain Markdown content for context.md (at most 8,192 UTF-8 bytes). Pass an empty string to clear it.',
           ),
       }),
-      execute: async ({ markdown }) => {
-        const saved = await engine.saveProjectContext(principal, markdown, inTurn)
-        return {
-          path: PROJECT_CONTEXT_FILE,
-          status: saved.result.kind === 'present' ? ('saved' as const) : ('cleared' as const),
-          bytes: saved.result.bytes,
-        }
-      },
+      execute: ({ markdown }) => saveProjectContextWithFeedback(engine, principal, inTurn, markdown),
     }),
   }
 }

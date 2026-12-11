@@ -13,11 +13,7 @@ export function siteTools(engine: Engine, principal: Principal, thread: string |
   return {
     open_site: tool({
       description:
-        'Open a website in a browser view the user watches beside the chat, to build a scraper for it: the ' +
-        "connector's test session, under its hosts, or the URL's host alone before the connector is saved; the " +
-        'hosts are fixed as it opens, and hosts in the answer names them. Give the id of the connector you are ' +
-        'building, saved or not yet. Closes the site this chat opened before. Answers where the page ended up: a ' +
-        'sign-in page means wait_for_sign_in.',
+        'Open a website beside chat to inspect for a scraper connector. Sign-in pages need wait_for_sign_in.',
       inputSchema: z.object({
         connector: z.string().describe('The id of the connector you are building'),
         url: z.string().describe("The page's full URL, on the site's own host"),
@@ -56,10 +52,7 @@ export function siteTools(engine: Engine, principal: Principal, thread: string |
 
     list_requests: tool({
       description:
-        "The page loads and fetch/XHR requests the open page made since it loaded (its own scripts' JSON requests " +
-        'included), with method, URL (its query by parameter names only), status, content type and size, and the ' +
-        'ones the network rules refused, with why. No headers: read one response with read_response. Scripts, ' +
-        'images, styles, fonts and media that loaded are only counted, as are requests past what fits.',
+        'List page loads and fetch/XHR requests made by the open page (use read_response for body).',
       inputSchema: z.object({}),
       execute: () => engine.inspectSite(principal, chat(), { op: 'requests' }),
     }),

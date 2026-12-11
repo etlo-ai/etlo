@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 import { isToolUIPart } from 'ai'
 import { cleanup, demoEngine, owner } from '../testing/harness.ts'
-import type { AgentUIMessage } from './agent.ts'
+import { agentToolNames, type AgentUIMessage } from './agent.ts'
 import { type AnthropicRequestBody, anthropicWire, converse, user } from './agent-fixtures.ts'
-import { stubEarlierToolResults } from './tool-result-stubs.ts'
+import { stubEarlierToolResults, TOOL_STUB_ACCESS } from './tool-result-stubs.ts'
 
 afterEach(cleanup)
 
@@ -184,4 +184,8 @@ test('stubEarlierToolResults summarizes each large tool output shape determinist
   expect((outputs[10] as { note: string }).note).not.toContain('Call save_model again')
   expect((outputs[11] as { note: string }).note).toContain('Do not re-call this write tool')
   expect(outputs.at(-1)).toEqual({ ok: true })
+})
+
+test('every registered agent tool is explicitly classified in TOOL_STUB_ACCESS', () => {
+  expect(Object.keys(TOOL_STUB_ACCESS).toSorted()).toEqual([...agentToolNames()].toSorted())
 })

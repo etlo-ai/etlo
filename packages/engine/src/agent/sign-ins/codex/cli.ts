@@ -254,8 +254,8 @@ function threadParams(cwd: string, session: CliSessionOptions) {
     config: {
       ...NO_BUILT_INS,
       tool_output_token_limit: TOOL_RESULT_TOKENS,
-      // Codex: its bundled catalog sets nearly every model's verbosity to low.
-      model_verbosity: 'medium',
+      // Codex: keep verbosity low so chat stays concise next to the dashboard UI.
+      model_verbosity: 'low',
       [`mcp_servers.${MCP_SERVER_NAME}`]: server,
     },
   }
