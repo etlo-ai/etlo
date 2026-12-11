@@ -159,12 +159,16 @@ export function useMount(connect: () => (() => void) | undefined | void) {
 export function useMountWith<Value>(
   value: Value,
   connect: (read: () => Value) => (() => void) | undefined | void,
+  active = true,
 ) {
   const latest = useRef({ value, connect })
   useInsertionEffect(() => {
     latest.current = { value, connect }
   })
-  useLayoutEffect(() => latest.current.connect(() => latest.current.value), [])
+  useLayoutEffect(() => {
+    if (!active) return
+    return latest.current.connect(() => latest.current.value)
+  }, [active])
 }
 
 export function useLocalStore<Store>(create: () => Store): Store {

@@ -1,10 +1,15 @@
 import type { SentFromExplore } from '~/features/explore/explore-chat'
 
+export interface ExploreChatSnapshot {
+  dashboardId: string
+  view: SentFromExplore
+}
+
 export function createExploreChatStore() {
-  let active: (() => SentFromExplore) | null = null
+  let active: (() => ExploreChatSnapshot) | null = null
   return {
-    getSnapshot: (): SentFromExplore | null => active?.() ?? null,
-    attach: (read: () => SentFromExplore) => {
+    getSnapshot: (): ExploreChatSnapshot | null => active?.() ?? null,
+    attach: (read: () => ExploreChatSnapshot) => {
       active = read
       return () => {
         if (active === read) active = null

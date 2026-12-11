@@ -434,12 +434,14 @@ test('useMount connects on mount and runs cleanup on unmount', () => {
 
 function MountedValueBridge({
   label,
+  active,
   onAttach,
 }: {
   label: string
+  active?: boolean
   onAttach: (read: () => string) => () => void
 }) {
-  useMountWith(label, onAttach)
+  useMountWith(label, onAttach, active)
   return null
 }
 
@@ -466,7 +468,15 @@ test('useMountWith connects once on mount and always reads the latest rendered v
   expect(attaches).toBe(1)
   expect(current!()).toBe('second')
 
-  act(() => root.unmount())
+  act(() => root.render(<MountedValueBridge label="hidden" active={false} onAttach={onAttach} />))
   expect(detaches).toBe(1)
+  expect(current).toBeNull()
+
+  act(() => root.render(<MountedValueBridge label="back" active={true} onAttach={onAttach} />))
+  expect(attaches).toBe(2)
+  expect(current!()).toBe('back')
+
+  act(() => root.unmount())
+  expect(detaches).toBe(2)
   expect(current).toBeNull()
 })

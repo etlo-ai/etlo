@@ -68,6 +68,8 @@ describe('turnErrorMessage', () => {
 
   test('returns the live error message when useChat reports an error, and undefined while streaming or when parts exist', () => {
     expect(turnErrorMessage([assistant([])], false, new Error('stream failed'))).toBe('stream failed')
+    expect(turnErrorMessage([assistant([])], false, new Error('{"error":"Bad request"}'))).toBe('Bad request')
+    expect(turnErrorMessage([assistant([])], false, new Error('{not json'))).toBe('{not json')
     expect(turnErrorMessage([assistant([])], true, undefined)).toBeUndefined()
     expect(turnErrorMessage([assistant([text('done')])], false, undefined)).toBeUndefined()
   })
