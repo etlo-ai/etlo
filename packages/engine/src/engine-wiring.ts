@@ -39,9 +39,16 @@ import type { Engine } from './engine.ts'
 import { createEngineMasker } from './engine-masking.ts'
 import { connectorFacts, openSyncSession } from './engine-sync-session.ts'
 import { McpServer } from './mcp/mcp-server.ts'
-import { MetricLifecycle, MetricQueryRunner } from './metrics/index.ts'
+import { wireMetricsAndRollups } from './engine-wiring-metrics.ts'
+import type {
+  MetricCatalogPrewarmer,
+  MetricLifecycle,
+  MetricQueryRunner,
+  MetricRollups,
+  MetricRollupsLimits,
+} from './metrics/index.ts'
 import { ModelLifecycle } from './models/lifecycle.ts'
-import { ModelRuntime } from './models/model-runtime.ts'
+import type { ModelRuntime } from './models/model-runtime.ts'
 import { SqlQueryCache } from './query/sql-cache.ts'
 import { systemClock, type Clock } from './shared/clock.ts'
 import type { FailpointHook } from './shared/failpoints.ts'
@@ -89,6 +96,7 @@ export interface EngineOptions {
   historyFs?: HistoryFs
   syncLineOfTheProcess: SyncLine
   inMemory?: boolean
+  rollups?: MetricRollupsLimits
 }
 
 export interface OpenedResources {
@@ -119,6 +127,8 @@ export interface EngineParts {
   models: ModelLifecycle
   metrics: MetricLifecycle
   metricQuery: MetricQueryRunner
+  catalogPrewarmer: MetricCatalogPrewarmer
+  rollups: MetricRollups
   dashboards: DashboardLifecycle
   draftLifecycle: DraftLifecycle
   turns: AgentTurns
@@ -137,6 +147,7 @@ export interface EngineParts {
   signIns: ProviderSignIns | undefined
   mask: MaskSecrets
   maskAll: MaskSecrets
+  maskAllFingerprint: () => Promise<string>
   maskHttpError: (text: string) => Promise<string>
   verifyMaskReadable: () => Promise<void>
   rebuildAfterCommit: RebuildAfterCommit<ProjectSnapshot>
@@ -158,6 +169,7 @@ export function wireEngine(
   const revisions = new Revisions(db, meta)
   let dashboardRuntime!: DashboardRuntime
   let syncs!: SyncService
+  let catalogPrewarmer: MetricCatalogPrewarmer | undefined
   const catchUp = new StartupCatchUp({
     interrupted: resources.interrupted,
     db,
@@ -165,6 +177,7 @@ export function wireEngine(
     log,
     refresh: (changedTables, onModelsBuilt) => dashboardRuntime.catchUpRefresh(changedTables, onModelsBuilt),
     clearPendingRecheck: (sourceId) => meta.syncRuns.clearPendingRecheck(sourceId),
+    onFinished: () => catalogPrewarmer?.schedule(),
   })
   const isBusy = () => catchUp.isRunning || dashboardRuntime.isBusy || syncs.hasRunningSyncs
   const compactor = new BackgroundCompactor({
@@ -178,6 +191,7 @@ export function wireEngine(
     emit(event)
     if (event.type === 'data-changed' || (event.type === 'sync' && event.status !== 'running')) {
       idleGc.schedule()
+      catalogPrewarmer?.schedule()
     }
   }
   const { launcher, binding, connectors, connectorLifecycle } = wireConnectors(
@@ -194,40 +208,32 @@ export function wireEngine(
     secrets: options.secrets,
   })
   const readers = new Readers({ workspace, warehouse: db })
-  const modelRuntime = new ModelRuntime({
+  const {
+    rollups,
+    modelRuntime,
+    metrics,
+    metricQuery,
+    catalogPrewarmer: prewarmer,
+  } = wireMetricsAndRollups({
     workspace,
     db,
     meta,
     revisions,
     projectClock,
-    mask: maskAll,
+    readers,
+    maskAll,
+    maskAllFingerprint,
     catchUp,
     failpoints: options.failpoints,
+    log,
+    rollupLimits: options.rollups,
+    isBusy,
     onCheckpoint: () => {
       compactor.schedule()
       idleGc.schedule()
     },
   })
-  const metrics = new MetricLifecycle({
-    workspace,
-    warehouse: db,
-    revisions,
-    models: modelRuntime,
-    readers,
-    mask: maskAll,
-    maskFingerprint: maskAllFingerprint,
-    beforeQuery: () => catchUp.waitForReady(),
-  })
-  const metricQuery = new MetricQueryRunner({
-    warehouse: db,
-    widgetCache: meta.widgetCache,
-    revisions,
-    projectClock,
-    models: modelRuntime,
-    metrics,
-    mask: maskAll,
-    beforeQuery: () => catchUp.waitForReady(),
-  })
+  catalogPrewarmer = prewarmer
   dashboardRuntime = new DashboardRuntime({
     workspace,
     db,
@@ -354,6 +360,8 @@ export function wireEngine(
     models,
     metrics,
     metricQuery,
+    catalogPrewarmer,
+    rollups,
     dashboards,
     draftLifecycle,
     turns,
@@ -377,6 +385,7 @@ export function wireEngine(
     signIns,
     mask,
     maskAll,
+    maskAllFingerprint,
     maskHttpError,
     verifyMaskReadable,
     rebuildAfterCommit,
@@ -562,9 +571,7 @@ async function rebuildFailure(mask: MaskSecrets, committed: string, error: unkno
 
 function snapshotOrClosingError(taken: SnapshotTaken): ProjectSnapshot {
   if (taken.kind === 'engine-closing') {
-    throw new Error(
-      "The engine is closing, so the dashboards' widgets weren't computed; they are computed again when it starts",
-    )
+    throw new Error("The engine is closing, so dashboard widgets weren't computed; they run again on startup")
   }
   return taken.snapshot
 }

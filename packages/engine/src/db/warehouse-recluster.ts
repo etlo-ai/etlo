@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from '@duckdb/node-api'
 import type { ColumnType } from '@etlo/connector-sdk'
-import { STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
+import { ROLLUP_SCHEMA, STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
 import { STAGED_TABLES_FILTER } from './model-staging.ts'
 import { ident, literal, qualified } from './sql.ts'
 import { BOOKKEEPING_COLUMNS, DELETED_COLUMN } from './warehouse.ts'
@@ -14,7 +14,7 @@ interface ClusterOrderOptions {
 }
 
 const PREFERRED_TIME_COLUMNS = ['created_at', 'updated_at', 'date'] as const
-const INTERNAL_SCHEMAS = [SYNC_SCHEMA, STAGE_SCHEMA, 'information_schema', 'pg_catalog']
+const INTERNAL_SCHEMAS = [SYNC_SCHEMA, STAGE_SCHEMA, ROLLUP_SCHEMA, 'information_schema', 'pg_catalog']
 const BOOKKEEPING_SET = new Set(BOOKKEEPING_COLUMNS)
 
 function isClusterableType(type: ColumnType): boolean {

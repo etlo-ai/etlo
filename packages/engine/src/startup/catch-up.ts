@@ -10,6 +10,7 @@ export interface StartupCatchUpOptions {
   log: Logger
   refresh: (changedTables: string[], onModelsBuilt: () => void) => Promise<void>
   clearPendingRecheck: (sourceId: string) => void
+  onFinished?: () => void
 }
 
 export class StartupCatchUp {
@@ -22,6 +23,7 @@ export class StartupCatchUp {
   private readonly log: Logger
   private readonly refresh: (changedTables: string[], onModelsBuilt: () => void) => Promise<void>
   private readonly clearPendingRecheck: (sourceId: string) => void
+  private readonly onFinished: (() => void) | undefined
   private overall: Promise<void> | undefined
   private modelsDone = false
   private finished = false
@@ -34,6 +36,7 @@ export class StartupCatchUp {
     this.log = options.log
     this.refresh = options.refresh
     this.clearPendingRecheck = options.clearPendingRecheck
+    this.onFinished = options.onFinished
     for (const sourceId of options.interrupted) {
       this.pendingBySource.set(sourceId, Promise.withResolvers<void>())
     }
@@ -183,5 +186,6 @@ export class StartupCatchUp {
     this.finished = true
     this.markInterruptedDone()
     this.markModelsReady()
+    if (!this.stopping) this.onFinished?.()
   }
 }

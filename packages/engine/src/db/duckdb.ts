@@ -3,7 +3,7 @@ import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api'
 import { errorMessage } from '@etlo/connector-sdk'
 import type { QueryResult } from '../shared/types.ts'
 import { ident, literal, qualified } from './sql.ts'
-import { STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
+import { ROLLUP_SCHEMA, STAGE_SCHEMA, SYNC_SCHEMA } from '../shared/warehouse-names.ts'
 import { kindOf, toQueryResult } from './query-result.ts'
 import {
   BOUNDED_EXPANSION_MACROS_SQL,
@@ -28,6 +28,13 @@ import {
   stageModelSql,
   sweepStagedModelsWith,
 } from './model-staging.ts'
+import {
+  listRollupTablesWith,
+  patchRollupOn,
+  type ReplaceRollupOutcome,
+  replaceRollupWith,
+  sweepRollupsWith,
+} from './rollup-storage.ts'
 import {
   explainAnalyzeSelectJson,
   explainSelectJson,
@@ -74,7 +81,7 @@ const CHECKPOINT_REFUSED = /Cannot CHECKPOINT: there are other write transaction
 const QUERY_TIMEOUT_MS = 30_000
 const MODEL_TIMEOUT_MS = 10 * 60_000
 
-const INTERNAL_SCHEMAS = [SYNC_SCHEMA, STAGE_SCHEMA, 'information_schema', 'pg_catalog']
+const INTERNAL_SCHEMAS = [SYNC_SCHEMA, STAGE_SCHEMA, ROLLUP_SCHEMA, 'information_schema', 'pg_catalog']
 
 type Params = Record<string, string | number | boolean | null>
 
@@ -102,7 +109,7 @@ export class DuckDB implements Warehouse {
     const db = new DuckDB(path, instance, writer, settings, settings.encryptionKey !== undefined)
     try {
       await db.write(async (conn) => {
-        await conn.run(warehouseBootstrapSql(SYNC_SCHEMA, STAGE_SCHEMA))
+        await conn.run(warehouseBootstrapSql(SYNC_SCHEMA, STAGE_SCHEMA, ROLLUP_SCHEMA))
       })
     } catch (error) {
       await db.close()
@@ -370,6 +377,35 @@ export class DuckDB implements Warehouse {
     return sweepStagedModelsWith(
       (q) => this.rows(q),
       (fn) => this.write(fn),
+    )
+  }
+
+  replaceRollup(table: string, selectSql: string, maxRows: number): Promise<ReplaceRollupOutcome> {
+    const ms = this.settings.modelTimeoutMs ?? MODEL_TIMEOUT_MS
+    return replaceRollupWith({
+      assertSelect: (sql) => this.assertSelect(sql),
+      write: (fn) => this.write(fn),
+      transaction: (fn) => this.transaction(fn),
+      withTimeout: (conn, fn) => withTimeout(conn, ms, fn),
+      table,
+      selectSql,
+      maxRows,
+    })
+  }
+
+  patchRollup(table: string, delSql: string, insSql: string): Promise<{ rowCount: number }> {
+    return this.transaction((conn) => patchRollupOn(conn, table, delSql, insSql))
+  }
+
+  rollupTableNames(): Promise<Set<string>> {
+    return listRollupTablesWith((q) => this.rows(q))
+  }
+
+  sweepRollups(keep: readonly string[]): Promise<string[]> {
+    return sweepRollupsWith(
+      (q) => this.rows(q),
+      (fn) => this.write(fn),
+      keep,
     )
   }
 

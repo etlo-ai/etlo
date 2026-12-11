@@ -55,6 +55,7 @@ export interface SqlLintEnv {
   tableColumns?: () => Promise<ReadonlyMap<string, readonly string[]>>
   modelAsts?: () => Promise<ReadonlyMap<string, readonly SqlAstStatement[]>>
   metricAsts?: () => Promise<ReadonlyMap<string, readonly SqlAstStatement[]>>
+  modelDimensions?: (modelName: string) => Promise<readonly string[]>
   widgetDurationsMs?: (dashboardId: string) => Promise<ReadonlyMap<string, number>>
   diagnosePartitionSafety?: DiagnosePartitionSafety
 }

@@ -1,5 +1,6 @@
 import type { Day } from '@etlo/calendar'
 import { ident } from '../db/sql.ts'
+import { selectCompiled } from '../metrics/index.ts'
 import type { Warehouse } from '../db/warehouse.ts'
 import type { QueryParam, QueryParams } from '../shared/query-params.ts'
 import type { QueryResult, WidgetDef } from '../shared/types.ts'
@@ -167,8 +168,9 @@ async function trySqlTopFive(
   yColumn: string,
 ): Promise<RankedBreakdown | null> {
   try {
-    const sql = buildTopSixSql(query.sql, seriesColumn, yColumn)
-    const { rows } = await db.select(sql, MAX_BREAKDOWN_SERIES + 1, query.params)
+    const target = query.exec ?? query
+    const sql = buildTopSixSql(target.sql, seriesColumn, yColumn)
+    const { rows } = await db.select(sql, MAX_BREAKDOWN_SERIES + 1, target.params)
     if (rows.length <= MAX_BREAKDOWN_SERIES) return { kind: 'all' }
     if (!rows.some((row) => Number(row.__has_num) > 0)) return null
     return {
@@ -219,7 +221,7 @@ async function tryWholePeriodRanking(
       rowsParams: options.rowsParams,
       narrowings: options.narrowings,
     })
-    const rankingResult = await db.select(rankingQuery.sql, MAX_WIDGET_ROWS, rankingQuery.params)
+    const rankingResult = await selectCompiled(db, rankingQuery, MAX_WIDGET_ROWS)
     const yColumn = firstYColumn(effectiveWidget(resolved), rankingResult)
     const scored = scoreBreakdownValues(rankingResult.rows, seriesColumn, yColumn)
     return scored.anyNumber ? scored : null
@@ -255,7 +257,7 @@ async function rankInMemory(
   options: RankBreakdownOptions,
   seriesColumn: string,
 ): Promise<RankedBreakdown> {
-  const { truncated, ...baseResult } = await db.select(baseQuery.sql, MAX_WIDGET_ROWS, baseQuery.params)
+  const { truncated, ...baseResult } = await selectCompiled(db, baseQuery, MAX_WIDGET_ROWS)
   const found = distinctValues(baseResult.rows, seriesColumn)
   if (found.length <= MAX_BREAKDOWN_SERIES && !truncated) {
     return { kind: 'all', baseResult, truncated }
@@ -283,7 +285,7 @@ export async function rankBreakdown(
 ): Promise<RankedBreakdown> {
   const seriesColumn = effectiveWidget(resolved).series
   if (!seriesColumn) {
-    const { truncated, ...baseResult } = await db.select(baseQuery.sql, MAX_WIDGET_ROWS, baseQuery.params)
+    const { truncated, ...baseResult } = await selectCompiled(db, baseQuery, MAX_WIDGET_ROWS)
     return { kind: 'all', baseResult, truncated }
   }
   const bySql = await rankBySql(db, resolved, values, today, baseQuery, options, seriesColumn)

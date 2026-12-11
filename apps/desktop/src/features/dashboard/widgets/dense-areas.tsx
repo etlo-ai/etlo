@@ -399,7 +399,7 @@ function areaZeroY(yLeft: { map: (value: number) => number } | null | undefined)
 }
 
 function areaResetKey(drawn: readonly DrawnArea[], stacking: Stacking): string | undefined {
-  return stacking !== 'none' ? drawn.map((entry) => entry.series.key).join('\0') : undefined
+  return stacking !== 'none' ? drawn.map((entry) => entry.series.label).join('\0') : undefined
 }
 
 export function DenseAreas(props: DenseAreasProps) {
@@ -437,7 +437,7 @@ export function DenseAreas(props: DenseAreasProps) {
       >
         {drawn.map((item) => (
           <DrawnAreaGroup
-            key={item.series.key}
+            key={`${item.series.key}:${item.series.label}`}
             item={item}
             baseFill={baseFill}
             curve={curve}

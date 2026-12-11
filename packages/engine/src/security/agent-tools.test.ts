@@ -49,6 +49,7 @@ const MEMBER_TOOLS = [
   'save_metric',
   'delete_metric',
   'save_model',
+  'save_models',
   'delete_model',
   'save_dashboard',
   'patch_dashboard',

@@ -1,3 +1,4 @@
+import { selectCompiled } from '../metrics/index.ts'
 import type { Warehouse } from '../db/warehouse.ts'
 import type { RunMoment } from '../shared/clock.ts'
 import type { MaskSecrets } from '../shared/masking.ts'
@@ -146,7 +147,7 @@ async function selectPrimaryResult(
   const { db, resolved, values, moment, queries, narrowed, mask } = options
   const { baseQuery, primaryQuery, lookback, periodFilterId } = queries
   if (baseQuery.breakdown === null) {
-    const { truncated, ...selected } = await db.select(primaryQuery.sql, MAX_WIDGET_ROWS, primaryQuery.params)
+    const { truncated, ...selected } = await selectCompiled(db, primaryQuery, MAX_WIDGET_ROWS)
     return {
       result: selected,
       sql: await renderDisplaySql(primaryQuery, mask),
@@ -170,7 +171,7 @@ async function selectPrimaryResult(
       }
     }
     const query = lookback ? primaryQuery : baseQuery
-    const { truncated, ...selected } = await db.select(query.sql, MAX_WIDGET_ROWS, query.params)
+    const { truncated, ...selected } = await selectCompiled(db, query, MAX_WIDGET_ROWS)
     return {
       result: selected,
       sql: await renderDisplaySql(query, mask),
@@ -189,7 +190,7 @@ async function selectPrimaryResult(
     periodFilterId,
     weekStart: moment.weekStart,
   })
-  const { truncated, ...selected } = await db.select(grouped.sql, MAX_WIDGET_ROWS, grouped.params)
+  const { truncated, ...selected } = await selectCompiled(db, grouped, MAX_WIDGET_ROWS)
   return {
     result: selected,
     sql: await renderDisplaySql(grouped, mask),
@@ -203,11 +204,7 @@ async function selectComparisonResult(
   comparisonQuery: CompiledQuery | null,
 ): Promise<{ result: QueryResult; truncated: boolean } | null> {
   if (comparisonQuery === null) return null
-  const { truncated, ...selected } = await db.select(
-    comparisonQuery.sql,
-    MAX_WIDGET_ROWS,
-    comparisonQuery.params,
-  )
+  const { truncated, ...selected } = await selectCompiled(db, comparisonQuery, MAX_WIDGET_ROWS)
   return { result: selected, truncated }
 }
 

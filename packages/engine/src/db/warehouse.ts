@@ -1,6 +1,7 @@
 import type { Timezone, WeekStart } from '@etlo/calendar'
 import type { ColumnKind, QueryResult } from '../shared/types.ts'
 import type { ColumnMisfits } from './meta/index.ts'
+import type { ReplaceRollupOutcome } from './rollup-storage.ts'
 import type { SqlAstParser } from './sql-ast.ts'
 import type { IncrementalPublishResult } from './table-delta.ts'
 import type { CompactionOptions, CompactionResult, WarehouseStorageUsage } from './warehouse-compaction.ts'
@@ -50,6 +51,10 @@ export interface Warehouse extends SqlAstParser {
   ): Promise<IncrementalPublishResult>
   dropStagedModel(name: string): Promise<void>
   sweepStagedModels(): Promise<string[]>
+  replaceRollup(table: string, selectSql: string, maxRows: number): Promise<ReplaceRollupOutcome>
+  patchRollup(table: string, deleteWhereSql: string, insertSelectSql: string): Promise<{ rowCount: number }>
+  rollupTableNames(): Promise<Set<string>>
+  sweepRollups(keepTables: readonly string[]): Promise<string[]>
   checkpoint(): Promise<Checkpoint>
   storageUsage(): Promise<WarehouseStorageUsage>
   compact(options?: CompactionOptions): Promise<CompactionResult>

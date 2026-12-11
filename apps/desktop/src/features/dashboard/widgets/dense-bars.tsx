@@ -426,7 +426,7 @@ function DenseSeriesLayer({
     const openMorphBoxes = toVerticalMorphBoxes(openBoxes)
     return (
       <g
-        key={s.key}
+        key={`${s.key}:${s.label}`}
         className={pointer}
         opacity={seriesOpacity(s.key, hoveredSeries)}
         style={OPACITY_TRANSITION}
@@ -524,7 +524,7 @@ function barOrigin(drawn: readonly DrawnBarSeries[], plot: Plot): string {
 
 function barResetKey(drawn: readonly DrawnBarSeries[], stacking: Stacking, openRow: number): string {
   if (stacking === 'none') return String(openRow)
-  return `${drawn.map((entry) => entry.series.key).join('\0')}|${openRow}`
+  return `${drawn.map((entry) => entry.series.label).join('\0')}|${openRow}`
 }
 
 export function DenseBars(props: DenseBarsProps) {

@@ -91,6 +91,7 @@ const PROJECT_AUTHORING_TOOLS = [
   'get_project',
   'get_dashboard',
   'save_model',
+  'save_models',
   'save_dashboard',
   'patch_dashboard',
   'save_project_context',

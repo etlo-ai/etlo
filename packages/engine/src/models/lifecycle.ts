@@ -12,6 +12,7 @@ import type {
 import type { Readers } from '../shared/readers.ts'
 import type { Timings } from '../shared/timings.ts'
 import type { ModelDef } from '../shared/types.ts'
+import { MODELS_SCHEMA } from '../shared/warehouse-names.ts'
 import {
   parseModelChecks,
   parseModelDescription,
@@ -29,12 +30,18 @@ import {
   type Workspace,
 } from '../workspace/workspace.ts'
 import type { ModelStatus } from './model-builder.ts'
+import { type SidecarSnapshot, writeAndBuildModelBatch } from './lifecycle-batch.ts'
 import type { ModelRuntime } from './model-runtime.ts'
 
 const modelTable = (name: string) => `models.${name}`
 const SQL_MASK_FALLBACK = 'Model SQL is invalid (details hidden because workspace secrets could not be read)'
 
 export interface SaveModelContext extends ChangeContext, SaveModelSidecarInput {}
+
+export interface SaveModelBatchEntry extends SaveModelSidecarInput {
+  name: string
+  sql: string
+}
 
 interface DownstreamCheckSummary {
   model: string
@@ -142,6 +149,89 @@ export class ModelLifecycle {
     return { ...built, result, work }
   }
 
+  async saveBatch(entries: readonly SaveModelBatchEntry[], context: ChangeContext) {
+    if (entries.length === 0) throw new Error('save_models needs at least one model')
+    const seen = new Set<string>()
+    const prepared = []
+    for (const entry of entries) {
+      validateId(entry.name)
+      if (seen.has(entry.name)) {
+        throw new Error(`Duplicate model "${entry.name}" in save_models; list each model once`)
+      }
+      seen.add(entry.name)
+      const sidecarInput = parseSidecarInput(entry)
+      prepared.push({ name: entry.name, sql: entry.sql, sidecarInput })
+    }
+    await this.beforeQuery()
+    const resolved = await Promise.all(
+      prepared.map(async (item) => {
+        const [previous, existingChecks] = await Promise.all([
+          this.workspace.model(item.name),
+          this.workspace.modelChecks(item.name),
+        ])
+        const effective = effectiveSidecarFrom(existingChecks, item.sidecarInput)
+        const builtColumns = isPureMetadataSave(
+          previous,
+          existingChecks,
+          item.sql,
+          item.sidecarInput,
+          effective,
+        )
+          ? await this.builtModelColumns(item.name)
+          : null
+        return { ...item, effective, pureMetadata: builtColumns !== null, builtColumns }
+      }),
+    )
+    await this.prevalidateBatchItems(resolved)
+    const names = resolved.map((item) => item.name)
+    const message = `Saved models ${names.join(', ')}`
+    const paths = resolved.flatMap((item) => [
+      this.workspace.projectFile('models', item.name),
+      this.workspace.modelChecksFile(item.name),
+    ])
+    const built = await context.changes.make({
+      paths,
+      message,
+      by: context.by,
+      run: () =>
+        writeAndBuildModelBatch(
+          {
+            workspace: this.workspace,
+            models: this.models,
+            mask: this.mask,
+            sqlMaskFallback: SQL_MASK_FALLBACK,
+            snapshotSidecar: (name) => this.snapshotSidecar(name),
+            builtModelColumns: (name) => this.builtModelColumns(name),
+            dropModelTable: async (name) => {
+              await this.warehouse.dropTable(MODELS_SCHEMA, name)
+              this.meta.tables.forgetTable(`${MODELS_SCHEMA}.${name}`)
+            },
+            assertSidecarColumns: (name, sql, effective, prefetched) =>
+              this.assertSidecarColumns(name, sql, effective, prefetched),
+          },
+          resolved,
+        ),
+    })
+    const allPureMetadata = resolved.every((item) => item.pureMetadata)
+    const rebuilt =
+      allPureMetadata && built.result.rebuilt.length === 0
+        ? null
+        : await this.refreshAfterBuild(message, built.result.statuses)
+    const results = resolved.map((item) => {
+      const status = built.result.statuses.find((s) => s.name === item.name)
+      return this.describe(
+        item.name,
+        status?.dependencies ?? [],
+        built.result.ranChecks,
+        item.effective.partitionBy,
+        item.effective.metadata,
+      )
+    })
+    const models = built.result.rebuilt.map((status) => ({ name: status.name, build: status.build }))
+    const work: Timings = { models, widgets: rebuilt?.timings.widgets ?? [] }
+    return { ...built, result: results, work }
+  }
+
   async delete(name: string, { by, changes, readers }: Deletion) {
     await this.requireModel(name)
     const message = `Removed model ${name}`
@@ -157,6 +247,25 @@ export class ModelLifecycle {
     return removed
   }
 
+  private async prevalidateBatchItems(
+    resolved: readonly {
+      name: string
+      sql: string
+      effective: { partitionBy?: string; metadata: ModelMetadata }
+      pureMetadata: boolean
+      builtColumns: readonly { name: string; type: string; kind: string }[] | null
+    }[],
+  ) {
+    const hasSqlEdit = resolved.some((item) => !item.pureMetadata)
+    for (const item of resolved) {
+      if (!item.pureMetadata) {
+        await this.assertSelectSyntaxMasked(item.sql)
+      } else if (!hasSqlEdit) {
+        await this.assertSidecarColumns(item.name, item.sql, item.effective, item.builtColumns)
+      }
+    }
+  }
+
   private async assertSelectMasked(sql: string) {
     try {
       await this.warehouse.assertSelect(sql)
@@ -165,6 +274,15 @@ export class ModelLifecycle {
         cause: caught,
       })
     }
+  }
+
+  private async assertSelectSyntaxMasked(sql: string) {
+    const parsed = await this.warehouse.parseSqlAst(sql)
+    if (parsed.kind === 'parsed' && parsed.statements.length === 1 && parsed.statements[0]?.node) {
+      return
+    }
+    const raw = parsed.kind === 'error' ? parsed.message : 'Model SQL must be a single SELECT statement'
+    throw new Error(await maskTextSafe(raw, this.mask, SQL_MASK_FALLBACK))
   }
 
   private async builtModelColumns(name: string) {
@@ -278,9 +396,7 @@ export class ModelLifecycle {
     }
   }
 
-  private async snapshotSidecar(
-    name: string,
-  ): Promise<{ kind: 'none' } | { kind: 'text'; text: string } | { kind: 'unreadable' }> {
+  private async snapshotSidecar(name: string): Promise<SidecarSnapshot> {
     try {
       const text = await this.workspace.rawModelChecksFile(name)
       return text === null ? { kind: 'none' } : { kind: 'text', text }

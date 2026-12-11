@@ -153,7 +153,14 @@ class StateCheck<W extends LiveValueWidget, R extends LiveValueRun, F extends Li
     return { state: 'cell', widget, run, column, value }
   }
 
+  private isAllTimeChange(run: Ran<R>): boolean {
+    return run.comparison !== null && run.comparison.from === null && hasColumn(run, 'value')
+  }
+
   private change(widget: W, run: Ran<R>, row: LiveValueRow): LiveValueState<W, R, F> {
+    if (this.isAllTimeChange(run)) {
+      return { state: 'no-value', widget, reason: 'all-time', of: 'change' }
+    }
     if (!CHANGE_COLUMNS.every((column) => hasColumn(run, column))) {
       const columns = columnsOf(run)
       return {
@@ -161,9 +168,6 @@ class StateCheck<W extends LiveValueWidget, R extends LiveValueRun, F extends Li
         missing: `${widget.title} has no change: a change needs the columns ${names(CHANGE_COLUMNS)}, and its columns are ${names(columns)}`,
         validNames: columns.filter(isPlainColumn),
       }
-    }
-    if (run.comparison !== null && run.comparison.from === null) {
-      return { state: 'no-value', widget, reason: 'all-time', of: 'change' }
     }
     const cells = this.row(run, row)
     if (cells === undefined) return { state: 'no-value', widget, reason: 'no-rows' }

@@ -380,7 +380,7 @@ export function HorizontalBarsLayer({
         const lane = (stacked ? lanes[0] : lanes[visIdx]) ?? fallbackLane
         return (
           <HorizontalBarSeriesGroup
-            key={s.key}
+            key={`${s.key}:${s.label}`}
             s={s}
             data={data}
             series={series}

@@ -48,6 +48,7 @@ export const TOOL_STUB_ACCESS = {
   save_dashboard_folder: 'write',
   save_metric: 'write',
   save_model: 'write',
+  save_models: 'write',
   save_project_context: 'write',
   save_stream: 'write',
   scroll_page: 'write',

@@ -25,7 +25,7 @@ export const HOW_TO_WORK = `Workflow:
 export const METRICS = `Metrics & dimensions:
 - Declare description, timeColumn, dimensions, and notes in models/<name>.json via save_model for shared dimension keys.
 - Proactively save business KPIs with save_metric (metrics/<id>.json): plain DuckDB aggregate sql, simple row filters in rows (don't rewrite model SQL), omit inherited timeColumn/dimensions, timeMode: "latest" for snapshots, or derived (metrics map + scalar sql, acyclic max depth 4).
-- Prefer query_metric (check trust envelope) over run_query, and metric widgets over hand-written SQL.`
+- Prefer query_metric (check trust envelope) over run_query, and metric widgets (auto-rolled-up on >=100k models; dual-axis combos via metrics + columns.<m>.mark: "line", axis: "right") over hand-written SQL.`
 
 export const DELETING = `Deleting:
 - Only delete (delete_dashboard, delete_dashboard_folder, delete_model, delete_metric, delete_source, delete_connector, remove_stream) when asked (folder delete keeps dashboards; others refuse while dependents exist — delete dependents first if asked, else report).

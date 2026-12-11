@@ -16,6 +16,7 @@ import {
 } from '../workspace/model-checks-file.ts'
 import { patchDashboardInputSchema, patchDashboardWithFeedback } from './dashboard-patch.ts'
 import { MAX_MODELS_PER_READ, readModels } from './model-reads.ts'
+import { saveModelsTool } from './model-writes.ts'
 import { namesOrNone } from './names.ts'
 import {
   saveDashboardWithFeedback,
@@ -170,12 +171,14 @@ export function projectTools(engine: Engine, principal: Principal) {
   const inTurn = { changes: engine.turnChanges }
   return {
     list_tables: tool({
-      description: 'List queryable tables with row counts and column types (optional schema/search filter).',
+      description:
+        'List queryable tables with row counts, column types, and compact column profiles (optional schema/search filter).',
       inputSchema: z.object({
         schema: z.string().optional(),
         search: z.string().optional(),
       }),
-      execute: async ({ schema, search }) => filterCatalog(await engine.catalog(principal), schema, search),
+      execute: async ({ schema, search }) =>
+        filterCatalog(await engine.catalog(principal, { profiles: true }), schema, search),
     }),
 
     run_query: tool({
@@ -347,6 +350,8 @@ export function projectTools(engine: Engine, principal: Principal) {
       }),
       execute: (input) => saveModelWithFeedback(engine, principal, inTurn, input),
     }),
+
+    save_models: saveModelsTool(engine, principal, withValueChanges),
 
     delete_model: tool({
       description:

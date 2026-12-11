@@ -1,5 +1,5 @@
 import { MONDAY, type ComparisonKind, type Day, type Grain, type Weekday } from '@etlo/calendar'
-import { ident, wrapSqlExpr } from '../db/sql.ts'
+import { ident } from '../db/sql.ts'
 import {
   isDerivedMetric,
   type DerivedMetricDef,
@@ -13,6 +13,9 @@ import { resolvePeriodRange, type DayRange, type PeriodLookback } from '../share
 import type { QueryParams } from '../shared/query-params.ts'
 import type { Comparison } from '../shared/types.ts'
 import { collectMetricSubgraph, resolveMetricDag } from './dag.ts'
+import { buildDerivedStatement, buildSeriesSelectParts, orderByClause } from './compiler-derived.ts'
+import { attachExec, buildDirectLeafExec, buildMultiMetricExec } from './compiler-rollup.ts'
+import type { RollupSnapshot, SqlStatement } from './rollups/index.ts'
 import {
   buildDagCtes,
   buildFullOuterJoinBody,
@@ -20,7 +23,6 @@ import {
   buildLeafPredicates,
   buildLeafQuery,
   formatLeafSql,
-  joinCteName,
   metricCteName,
   ParamBinder,
   resolveLeafLeg,
@@ -50,6 +52,7 @@ export { MetricQueryRefused }
 export interface CompiledSqlStatement {
   sql: string
   params: QueryParams
+  exec?: SqlStatement
 }
 
 export interface CompiledMetricQuery {
@@ -85,6 +88,7 @@ export interface MetricCompileExtra {
   narrowings?: readonly LeafNarrowing[]
   orderByValueDesc?: boolean
   weekStart?: Weekday
+  rollups?: RollupSnapshot
 }
 
 interface CompileSingleMetricContext {
@@ -154,6 +158,27 @@ interface DirectLeafStatementArgs {
   allowPhysicalColumns: boolean
 }
 
+function directExecFor(
+  args: DirectLeafStatementArgs,
+  breakdownAlias: string | null,
+  orderBy: string,
+): SqlStatement | undefined {
+  const { extra } = args
+  if (!extra?.rollups) return undefined
+  return buildDirectLeafExec(
+    {
+      ...args,
+      narrowings: extra.narrowings,
+      includeNullSeries: extra.includeNullSeries === true,
+      breakdownAlias,
+      grainSql: extra.grainSql,
+      breakdownExpr: extra.breakdownExpr,
+      orderBy,
+    },
+    extra.rollups,
+  )
+}
+
 function buildDirectLeafStatement(args: DirectLeafStatementArgs): CompiledSqlStatement {
   const binder = new ParamBinder()
   const narrowings = args.extra?.narrowings
@@ -165,6 +190,9 @@ function buildDirectLeafStatement(args: DirectLeafStatementArgs): CompiledSqlSta
     narrowings,
     args.allowPhysicalColumns,
   )
+  const breakdownAlias = resolvedBreakdownAlias(args.breakdownKey, args.extra)
+  const orderBy = directLeafOrderBy(args.leaf, args.grain, args.breakdownKey, args.valueAlias, args.extra)
+  const exec = directExecFor(args, breakdownAlias, orderBy)
   if (args.kpiPrevRange && args.grain === null && args.breakdownKey === null) {
     const prevPredicates = buildLeafPredicates(
       args.leaf,
@@ -174,7 +202,10 @@ function buildDirectLeafStatement(args: DirectLeafStatementArgs): CompiledSqlSta
       narrowings,
       args.allowPhysicalColumns,
     )
-    return { sql: buildLeafKpiComparisonSql(args.leaf, predicates, prevPredicates), params: binder.params }
+    return attachExec(
+      { sql: buildLeafKpiComparisonSql(args.leaf, predicates, prevPredicates), params: binder.params },
+      exec,
+    )
   }
   const built = buildLeafQuery({
     leaf: args.leaf,
@@ -183,14 +214,14 @@ function buildDirectLeafStatement(args: DirectLeafStatementArgs): CompiledSqlSta
     breakdownKey: args.breakdownKey,
     binder,
     periodAlias: 'period',
-    breakdownAlias: resolvedBreakdownAlias(args.breakdownKey, args.extra),
+    breakdownAlias,
     valueAlias: args.valueAlias,
     includeNullSeries: args.extra?.includeNullSeries === true,
     grainSql: args.extra?.grainSql,
     breakdownExpr: args.extra?.breakdownExpr,
-    orderBy: directLeafOrderBy(args.leaf, args.grain, args.breakdownKey, args.valueAlias, args.extra),
+    orderBy,
   })
-  return { sql: formatLeafSql(built), params: binder.params }
+  return attachExec({ sql: formatLeafSql(built), params: binder.params }, exec)
 }
 
 function resolveSingleLegInputs(
@@ -301,114 +332,6 @@ function resolveLeavesMap(
     map.set(leafMetric.id, resolveLeafLeg(leafMetric, modelFile))
   }
   return map
-}
-
-function orderByClause(hasGrain: boolean, hasBreakdown: boolean, valueDescColumn?: string): string {
-  if (!hasGrain && hasBreakdown && valueDescColumn !== undefined) {
-    return `\nORDER BY ${valueDescColumn} DESC NULLS LAST, 1 ASC`
-  }
-  const positions: string[] = []
-  if (hasGrain) positions.push('1')
-  if (hasBreakdown) positions.push(String(positions.length + 1))
-  return positions.length > 0 ? `\nORDER BY ${positions.join(', ')}` : ''
-}
-
-function buildSeriesSelectParts(
-  grain: Grain | null,
-  breakdownKey: string | null,
-  extra?: MetricCompileExtra,
-): string[] {
-  const parts: string[] = []
-  if (grain !== null) parts.push('__period AS period')
-  const seriesAlias = extra?.seriesAlias ?? breakdownKey ?? undefined
-  if (breakdownKey !== null && seriesAlias !== undefined) {
-    parts.push(`__breakdown AS ${ident(seriesAlias)}`)
-  } else if (extra?.includeNullSeries && seriesAlias !== undefined) {
-    parts.push(`CAST(NULL AS VARCHAR) AS ${ident(seriesAlias)}`)
-  }
-  return parts
-}
-
-function buildDerivedKpiComparisonStatement(
-  metric: DerivedMetricDef,
-  ordered: readonly MetricDef[],
-  leavesById: ReadonlyMap<string, ResolvedLeafLeg>,
-  ctes: readonly string[],
-  kpiPrevRange: DayRange,
-  filters: readonly ResolvedFilter[],
-  narrowings: readonly LeafNarrowing[] | undefined,
-  binder: ParamBinder,
-): CompiledSqlStatement {
-  const prevCtes = buildDagCtes({
-    ordered,
-    leavesById,
-    range: kpiPrevRange,
-    grain: null,
-    breakdownKey: null,
-    filters,
-    narrowings,
-    binder,
-    finalDerivedId: metric.id,
-    ctePrefix: 'prev_',
-  })
-  const curJoin = joinCteName(metric.id)
-  const prevJoin = joinCteName(metric.id, 'prev_')
-  const expr = wrapSqlExpr(metric.sql)
-  const sql = [
-    `WITH ${[...ctes, ...prevCtes].join(',\n')}`,
-    `SELECT (SELECT ${expr} FROM ${curJoin}) AS value, (SELECT ${expr} FROM ${prevJoin}) AS previous`,
-  ].join('\n')
-  return { sql, params: binder.params }
-}
-
-function buildDerivedStatement(
-  metric: DerivedMetricDef,
-  ordered: readonly MetricDef[],
-  leavesById: ReadonlyMap<string, ResolvedLeafLeg>,
-  range: DayRange | null,
-  grain: Grain | null,
-  breakdownKey: string | null,
-  filters: readonly ResolvedFilter[],
-  extra?: MetricCompileExtra,
-  kpiPrevRange?: DayRange | null,
-): CompiledSqlStatement {
-  const binder = new ParamBinder()
-  const ctes = buildDagCtes({
-    ordered,
-    leavesById,
-    range,
-    grain,
-    breakdownKey,
-    filters,
-    narrowings: extra?.narrowings,
-    binder,
-    finalDerivedId: metric.id,
-    grainSql: extra?.grainSql,
-    breakdownExpr: extra?.breakdownExpr,
-  })
-  if (kpiPrevRange && grain === null && breakdownKey === null) {
-    return buildDerivedKpiComparisonStatement(
-      metric,
-      ordered,
-      leavesById,
-      ctes,
-      kpiPrevRange,
-      filters,
-      extra?.narrowings,
-      binder,
-    )
-  }
-  const selectParts = [
-    ...buildSeriesSelectParts(grain, breakdownKey, extra),
-    `${wrapSqlExpr(metric.sql)} AS value`,
-  ]
-  const order = orderByClause(
-    grain !== null,
-    breakdownKey !== null,
-    extra?.orderByValueDesc ? 'value' : undefined,
-  )
-  const sql = `WITH ${ctes.join(',\n')}\nSELECT ${selectParts.join(', ')}\nFROM ${joinCteName(metric.id)}${order}`
-  return { sql, params: binder.params }
 }
 
 function computePeriodRange(period: string | null, today: Day, extra?: MetricCompileExtra): DayRange | null {
@@ -601,18 +524,30 @@ function buildMultiMetricStatement(
   }))
   const joinedBody = buildFullOuterJoinBody(legRefs, grain !== null, breakdownKey !== null)
   ctes.push(`__multi_join AS (\n${joinedBody}\n)`)
-  const selectParts = [
-    ...buildSeriesSelectParts(grain, breakdownKey, extra),
-    ...legs.map((leg) => ident(leg.alias)),
-  ]
+  const seriesParts = buildSeriesSelectParts(grain, breakdownKey, extra)
+  const selectParts = [...seriesParts, ...legs.map((leg) => ident(leg.alias))]
   const firstAlias = legs[0] ? ident(legs[0].alias) : undefined
   const order = orderByClause(
     grain !== null,
     breakdownKey !== null,
     extra?.orderByValueDesc ? firstAlias : undefined,
   )
+  const exec = extra?.rollups
+    ? buildMultiMetricExec({
+        legs,
+        ordered,
+        leavesById,
+        range,
+        grain,
+        breakdownKey,
+        filters,
+        ...extra,
+        selectParts: seriesParts,
+        order,
+      })
+    : undefined
   const sql = `WITH ${ctes.join(',\n')}\nSELECT ${selectParts.join(', ')}\nFROM __multi_join${order}`
-  return { sql, params: binder.params }
+  return attachExec({ sql, params: binder.params }, exec)
 }
 
 export function compileMultiMetricQuery({

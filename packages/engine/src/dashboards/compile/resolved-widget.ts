@@ -261,6 +261,15 @@ export function defaultWidgetBreakdown(resolved: ResolvedWidget): string | null 
 
 export function resolveWidgetBreakdown(resolved: ResolvedWidget, breakdown: string | null): string | null {
   const inner = stateOf(resolved)
+  if (
+    inner.kind === 'metric' &&
+    breakdown !== null &&
+    inner.state.effectiveWidget.breakdowns === undefined &&
+    !inner.state.hasGrain &&
+    inner.state.rawWidget.breakdown === breakdown
+  ) {
+    return null
+  }
   const effective = inner.kind === 'metric' ? inner.state.effectiveWidget : inner.rawWidget
   const bound = resolveBreakdown(effective, inner.filters, breakdown)
   return bound ? bound.column : null

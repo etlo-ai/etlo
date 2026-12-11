@@ -1,7 +1,7 @@
 import { WAREHOUSE_CATALOGS } from '../db/revisions.ts'
 import type { Warehouse } from '../db/warehouse.ts'
 import { maskTextSafe, type MaskSecrets } from '../shared/masking.ts'
-import { inSyncSchema } from '../shared/warehouse-names.ts'
+import { inRollupSchema, inSyncSchema } from '../shared/warehouse-names.ts'
 import {
   type AstTableExtraction,
   type AstTableReference,
@@ -72,6 +72,9 @@ function functionRefusal(extracted: AstTableExtraction): ReadOnlySelect | null {
 function tableRefusal(reference: AstTableReference, known: ReadonlyMap<string, string>): string | null {
   if (inSyncSchema(reference.schema)) {
     return `run_query refuses ${qualifiedName(reference)}: ${reference.schema} is an internal sync schema holding Etlo's sync bookkeeping, not workspace data. ${TABLES_HINT}`
+  }
+  if (inRollupSchema(reference.schema)) {
+    return `run_query refuses ${qualifiedName(reference)}: ${reference.schema} is an internal rollup schema, not workspace data. ${TABLES_HINT}`
   }
   const inWarehouse = reference.catalog === '' || WAREHOUSE_CATALOGS.has(reference.catalog)
   if (!inWarehouse || !known.has(`${reference.schema}.${reference.table}`)) {

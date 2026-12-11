@@ -6,6 +6,7 @@ export const WAREHOUSE_STORAGE_VERSION = 'v2.0.0'
 export interface CompactionThresholds {
   minFreeRatio: number
   minReclaimableBytes: number
+  minAbsoluteFreeBytes?: number
 }
 
 export interface DuckDBSettings {
@@ -81,10 +82,11 @@ export function maxResultBytesOf(settings: DuckDBSettings, env: NodeJS.ProcessEn
   return Math.min(DEFAULT_MAX_RESULT_BYTES, Math.max(MIN_MAX_RESULT_BYTES, Math.floor(memBytes / 4)))
 }
 
-export function warehouseBootstrapSql(syncSchema: string, stageSchema: string) {
+export function warehouseBootstrapSql(syncSchema: string, stageSchema: string, rollupSchema = '_rollup') {
   return `
     create schema if not exists ${syncSchema};
     create schema if not exists ${stageSchema};
+    create schema if not exists ${rollupSchema};
     create schema if not exists models;
     create table if not exists ${syncSchema}.stream_state (
       source_id varchar, stream varchar, state json, updated_at timestamp,

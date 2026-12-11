@@ -7,6 +7,7 @@ import { ModelChecksStore } from './model-checks.ts'
 import { ModelsStore } from './models.ts'
 import { PartitionsStore } from './partitions.ts'
 import { ResponseShapesStore } from './response-shapes.ts'
+import { RollupsStore } from './rollups.ts'
 import { initMetaSchema } from './schema.ts'
 import { SourceRuntimeStore } from './source-runtime.ts'
 import { StreamRecords } from './stream-records.ts'
@@ -27,6 +28,7 @@ export class MetaDatabase {
   readonly chat: ChatStore
   readonly partitions: PartitionsStore
   readonly accessTokens: AccessTokens
+  readonly rollups: RollupsStore
 
   private constructor(
     private readonly db: Sqlite,
@@ -44,6 +46,7 @@ export class MetaDatabase {
     this.chat = new ChatStore(db)
     this.partitions = new PartitionsStore(db)
     this.accessTokens = new AccessTokens(db)
+    this.rollups = new RollupsStore(db)
   }
 
   static open(path: string, clock: Clock = systemClock): MetaDatabase {

@@ -389,6 +389,7 @@ function buildMetricCompileExtra(
   state: ResolvedMetricState,
   breakdownKey: string | null,
   dimFilters: readonly MetricFilterEntry[],
+  ctx: MetricResolutionContext,
   options?: MetricStateCompileOptions,
 ): MetricCompileExtra {
   const opt = fullCompileOptions(options)
@@ -406,6 +407,7 @@ function buildMetricCompileExtra(
     orderByValueDesc: !state.hasGrain && breakdownKey !== null,
     ...(dimFilters.length > 0 ? { dimensionFilters: dimFilters } : {}),
     ...(narrowings ? { narrowings } : {}),
+    ...(ctx.rollups ? { rollups: ctx.rollups } : {}),
   }
 }
 
@@ -452,7 +454,7 @@ export function compileMetricState(
 ): CompiledQuery {
   const inputs = collectFilterInputs(state, filters, values, today, true, options?.weekStart)
   const breakdownKey = resolveMetricBreakdown(state, options)
-  const extra = buildMetricCompileExtra(state, breakdownKey, inputs.dimFilters, options)
+  const extra = buildMetricCompileExtra(state, breakdownKey, inputs.dimFilters, ctx, options)
   const queryOptions = {
     period: inputs.period,
     grain: inputs.grain,
@@ -462,6 +464,7 @@ export function compileMetricState(
   return {
     sql: compiled.primary.sql,
     params: compiled.primary.params,
+    exec: compiled.primary.exec,
     filters: inputs.referenced,
     dateFilter:
       state.bound.dateFilter !== null && !isFilterIgnored(state.ignoresFilters, state.bound.dateFilter.id)
@@ -470,7 +473,11 @@ export function compileMetricState(
     grain: compiled.grain,
     grainFilter: inputs.grainFilterId,
     grainColumn: compiled.grain !== null ? 'period' : null,
-    comparison: compiled.comparison,
+    comparison:
+      compiled.comparison ??
+      (extra.kpiComparison && inputs.period === 'all_time'
+        ? { kind: 'previous', from: null, to: null }
+        : null),
     breakdown: compiled.breakdown,
     boundsByPlaceholder: inputs.boundsByPlaceholder,
   }

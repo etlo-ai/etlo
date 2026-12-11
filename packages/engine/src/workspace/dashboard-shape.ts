@@ -148,7 +148,9 @@ const widgetFieldsSchema = z.object({
   height: z
     .enum(['short', 'medium', 'tall'])
     .optional()
-    .describe('Default by type: kpi short, charts and funnels medium, table, pivot and cohort tall'),
+    .describe(
+      'Default by type: kpi short, charts and funnels medium, table, pivot and cohort tall. Avoid short on table/pivot/cohort (clips body to ~1 row).',
+    ),
   clock: z.enum(['hour', 'day']).optional(),
   stacked: z.union([z.boolean(), z.literal('percent')]).optional(),
   orientation: z.enum(['vertical', 'horizontal']).optional(),
