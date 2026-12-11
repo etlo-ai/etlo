@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { can } from '../auth/principal.ts'
+import { type Authenticator, can } from '../auth/principal.ts'
 import { COMMUNITY_TOKEN_SECRET_KEY } from '../community/community-publisher.ts'
 import { routes } from '../http/api.ts'
 import {
@@ -13,11 +13,13 @@ import {
   member,
   onceForAllTests,
   onCleanup,
+  openTestAccounts,
   openTestEngine,
   owner,
   recordingLogger,
   saveSourceSecrets,
   serveTestEngine,
+  serveTestWorkspaces,
   viewer,
   workspaceOf,
 } from '../testing/harness.ts'
@@ -360,5 +362,28 @@ describe("the engine's JSON answers", () => {
     const okBody = await okProfile.text()
     expect(okBody).not.toContain(secret)
     expect(JSON.parse(okBody).profile).toBeTruthy()
+  })
+
+  test('strips session cookies on cross-site Sec-Fetch-Site requests while allowing same-origin and none', async () => {
+    const accounts = await openTestAccounts()
+    const engine = await sharedEngine()
+    const cookieAuth: Authenticator = {
+      async authenticate(request) {
+        return request.headers.get('cookie') === 'session=ok' ? owner : null
+      },
+    }
+    const { port } = serveTestWorkspaces(
+      { engines: new Map([['local', engine]]), defaultId: 'local' },
+      { authenticator: cookieAuth, accounts },
+    )
+    const call = (secFetchSite: string) =>
+      fetch(`http://127.0.0.1:${port}/api/overview`, {
+        headers: { cookie: 'session=ok', 'sec-fetch-site': secFetchSite },
+      })
+
+    expect((await call('cross-site')).status).toBe(401)
+    expect((await call('same-site')).status).toBe(401)
+    expect((await call('same-origin')).status).toBe(200)
+    expect((await call('none')).status).toBe(200)
   })
 })

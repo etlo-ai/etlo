@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { DashboardDef } from '../../shared/types.ts'
-import { cleanup, duckdbOf, openTestEngine, owner, writeProjectTimezone } from '../../testing/harness.ts'
+import {
+  cleanup,
+  duckdbOf,
+  onceForAllTests,
+  openTestEngine,
+  owner,
+  writeProjectTimezone,
+} from '../../testing/harness.ts'
 import type { SqlLintWarning } from './index.ts'
 import { checkSlowJoinPlan } from './widget-rules.ts'
 
@@ -87,9 +94,11 @@ async function seedWarehouse() {
   return engine
 }
 
+const sharedWarehouse = onceForAllTests(seedWarehouse)
+
 describe('missing-deleted-filter', () => {
   test('warns when a table carries _deleted and query never references _deleted', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const warnings = await engine.lintModelSql(owner, {
       name: 'all_items',
       sql: 'select id, order_id from models.soft_items',
@@ -102,7 +111,7 @@ describe('missing-deleted-filter', () => {
   })
 
   test('stays silent when query filters _deleted, reads a normal live table, or reads <table>__current', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const filtered = await engine.lintModelSql(owner, {
       name: 'live_items',
       sql: 'select id, order_id from models.soft_items where not _deleted',
@@ -126,7 +135,7 @@ describe('missing-deleted-filter', () => {
 
 describe('utc-timestamp-bucket', () => {
   test('warns on raw TIMESTAMP bucketing/extraction when project timezone is not UTC', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     for (const sql of [
       "select date_trunc('day', created_at) as d, count(*) as n from models.orders group by 1",
       'select hour(created_at) as h, count(*) as n from models.orders group by 1',
@@ -192,7 +201,7 @@ describe('utc-timestamp-bucket', () => {
 
 describe('non-sargable-time-where', () => {
   test('warns when WHERE transforms a TIMESTAMP column with CAST/::date/strftime/local_time', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     for (const sql of [
       "select id from models.orders where cast(created_at as date) >= '2025-01-01'",
       "select id from models.orders where created_at::date = '2025-01-05'",
@@ -206,7 +215,7 @@ describe('non-sargable-time-where', () => {
   })
 
   test('stays silent on sargable bounds, DuckDB-folded date_trunc, local_day_start, and DATE columns', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     for (const sql of [
       "select id from models.orders where created_at >= timestamp '2025-01-01 00:00:00'",
       "select id from models.orders where created_at >= local_day_start(created_at, '2025-01-01')",
@@ -222,7 +231,7 @@ describe('non-sargable-time-where', () => {
 
 describe('wide-select-star', () => {
   test('warns on SELECT * over a table with >= 12 columns and stays silent on narrow or explicit selects', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const wide = await engine.lintModelSql(owner, {
       name: 'all_wide',
       sql: 'select * from models.wide_events',
@@ -252,7 +261,7 @@ describe('wide-select-star', () => {
 
 describe('join-fanout', () => {
   test('warns when unaggregated JOIN produces more rows than driving left table', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const fanned = await engine.lintModelSql(owner, {
       name: 'orders_with_items',
       sql: 'select o.id, i.id as item_id from models.orders o left join models.soft_items i on i.order_id = o.id and not i._deleted',
@@ -262,7 +271,7 @@ describe('join-fanout', () => {
   })
 
   test('stays silent when row count does not grow or query has GROUP BY', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const oneToOne = await engine.lintModelSql(owner, {
       name: 'orders_exact',
       sql: 'select o.id, r.rate from models.orders o left join models.rates r on r.id = o.id',
@@ -280,7 +289,7 @@ describe('join-fanout', () => {
 
 describe('slow-join-plan', () => {
   test('warns on large quadratic joins (>= 10^7 pairs) and stays silent on small joins, HASH_JOIN, ASOF, IE_JOIN, and scalar CROSS JOIN', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const largeCross = await engine.lintModelSql(owner, {
       name: 'large_cross',
       sql: 'select a.i, b.i as j from range(4000) a(i) cross join range(4000) b(i)',
@@ -352,7 +361,7 @@ describe('slow-join-plan', () => {
 
 describe('row-number-dedup', () => {
   test('warns on multi-key ROW_NUMBER() = 1, RANK() = 1, and post-JOIN dedup; stays silent on single-key late-mat, top-N, and arg_max_null', async () => {
-    const engine = await seedWarehouse()
+    const engine = await sharedWarehouse()
     const multiKeyQualify = await engine.lintModelSql(owner, {
       name: 'latest_q_multi',
       sql: 'select customer_id, amount from models.orders qualify row_number() over (partition by customer_id order by created_at desc, id desc) = 1',

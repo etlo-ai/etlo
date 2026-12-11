@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { splitIsolation, workerBudget, workerCount } from './test'
 
 test('workerCount caps default parallelism and validates ETLO_TEST_WORKERS', () => {
-  expect(workerCount(undefined, 18)).toBe(8)
+  expect(workerCount(undefined, 18)).toBe(16)
   expect(workerCount(undefined, 4)).toBe(4)
   expect(workerCount(undefined, 0)).toBe(1)
   expect(workerCount('12', 18)).toBe(12)

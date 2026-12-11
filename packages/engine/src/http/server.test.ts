@@ -154,16 +154,25 @@ describe('cross-origin calls', () => {
           'access-control-request-headers': API_CALL_HEADER,
         },
       })
+      expect(response.status).toBe(204)
       return (response.headers.get('access-control-allow-headers') ?? '')
         .split(', ')
         .includes(API_CALL_HEADER)
     }
     const served = serveTestWorkspaces(workspaces).port
     const dev = serveTestWorkspaces(workspaces, { dev: true }).port
-    expect(await allowsCallHeader(served, 'http://localhost:5173')).toBe(false)
-    expect(await allowsCallHeader(served, 'https://elsewhere.example')).toBe(false)
-    expect(await allowsCallHeader(dev, 'https://elsewhere.example')).toBe(false)
-    expect(await allowsCallHeader(dev, 'http://localhost:5173')).toBe(true)
+    for (const [port, origin, allowed] of [
+      [served, 'http://localhost:5173', false],
+      [served, 'https://elsewhere.example', false],
+      [dev, 'https://elsewhere.example', false],
+      [dev, 'http://elsewhere.example', false],
+      [dev, 'https://localhost:5173', false],
+      [dev, 'not-a-url', false],
+      [dev, 'http://localhost:5173', true],
+      [dev, 'http://127.0.0.1:5173', true],
+    ] as const) {
+      expect(await allowsCallHeader(port, origin)).toBe(allowed)
+    }
   })
 })
 

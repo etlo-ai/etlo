@@ -46,7 +46,7 @@ test('sync_source starts a background sync that stop_sync stops, and sync_status
     doStream: async (options) => {
       prompts.push(options.prompt)
       const index = prompts.length - 1
-      if (index === 3) await waiting.promise
+      if (index === 2) await waiting.promise
       return script[index]!
     },
   })

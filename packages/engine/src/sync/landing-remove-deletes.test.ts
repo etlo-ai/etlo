@@ -239,7 +239,14 @@ describe('merge mode with deletes: remove (ADR 0027)', () => {
     expect(cols.map((c) => c.name)).not.toContain('_deleted')
 
     messages = [
-      { type: 'records', stream: 'orders', records: [{ id: 2, _deleted: true }] },
+      {
+        type: 'records',
+        stream: 'orders',
+        records: [
+          { id: 1, note: 'one-updated' },
+          { id: 2, _deleted: true },
+        ],
+      },
       { type: 'checkpoint', state: { lsn: '2' } },
     ]
     await engine.sync(owner, 'db')
@@ -248,13 +255,13 @@ describe('merge mode with deletes: remove (ADR 0027)', () => {
         `select id::int as id, note from db.orders order by id`,
       ),
     ).toEqual([
-      { id: 1, note: 'one' },
+      { id: 1, note: 'one-updated' },
       { id: 3, note: 'three' },
     ])
 
     messages = [
       { type: 'snapshot', stream: 'orders', from: 'start' },
-      { type: 'records', stream: 'orders', records: [{ id: 1, note: 'one' }] },
+      { type: 'records', stream: 'orders', records: [{ id: 1, note: 'one-updated' }] },
       { type: 'snapshot-end', stream: 'orders' },
       { type: 'checkpoint', state: { lsn: '3' } },
     ]
@@ -263,6 +270,6 @@ describe('merge mode with deletes: remove (ADR 0027)', () => {
       await duckdbOf(engine).rows<{ id: number; note: string }>(
         `select id::int as id, note from db.orders order by id`,
       ),
-    ).toEqual([{ id: 1, note: 'one' }])
+    ).toEqual([{ id: 1, note: 'one-updated' }])
   })
 })
