@@ -448,4 +448,20 @@ describe('the run in progress', () => {
       expect(empty.ended({ kind: 'finished' })).toMatchObject({ status: 'succeeded', warnings: [] })
     })
   })
+
+  test('carries trace on the finished run record when provided', () => {
+    const run = begin()
+    run.planned(['issue'])
+    run.streamStarted('issue')
+    run.streamEnded(ended(synced('issue', 1)))
+    const trace = {
+      startedAt: '2026-12-01T10:00:00Z',
+      seconds: 1,
+      streams: [],
+      entries: [],
+      omitted: 0,
+      throughput: [],
+    }
+    expect(run.ended({ kind: 'finished', trace }).trace).toBe(trace)
+  })
 })

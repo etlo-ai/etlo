@@ -11,7 +11,7 @@ import {
   type RatchetEvaluation,
 } from './baselines.ts'
 import { getChangedHighStakesFiles } from './diff.ts'
-import { DEFAULT_PRELOAD_PATH, runFileMutations, type FileMutationSummary } from './runner.ts'
+import { DEFAULT_PRELOAD_PATH, runMutationPlan, type FileMutationSummary } from './runner.ts'
 import { CURATED_TARGETS, resolveMutationTarget, type MutationTarget } from './targets.ts'
 
 type RunMode = 'changed' | 'all' | 'files'
@@ -39,7 +39,7 @@ interface PlannedTarget {
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000
-const DEFAULT_MAX_CONCURRENCY = 6
+const DEFAULT_MAX_CONCURRENCY = 12
 
 function defaultConcurrency(): number {
   return Math.max(1, Math.min(DEFAULT_MAX_CONCURRENCY, availableParallelism()))
@@ -312,21 +312,14 @@ async function runCli(argv: readonly string[], cwd: string): Promise<number> {
   if (options.dryRun) return 0
 
   const startedAt = performance.now()
-  const summaries: FileMutationSummary[] = []
-  for (const entry of planned) {
-    const summary = await runFileMutations({
-      target: entry.target,
-      mutants: entry.mutants,
-      ignoredCount: entry.ignoredCount,
-      sourceText: entry.sourceText,
-      concurrency: options.concurrency,
-      timeoutMs: options.timeoutMs,
-      cwd,
-      preloadPath: DEFAULT_PRELOAD_PATH,
-    })
-    summaries.push(summary)
-    printFileSummary(summary)
-  }
+  const summaries = await runMutationPlan({
+    entries: planned,
+    concurrency: options.concurrency,
+    timeoutMs: options.timeoutMs,
+    cwd,
+    preloadPath: DEFAULT_PRELOAD_PATH,
+    onFileComplete: printFileSummary,
+  })
 
   const totalWallMs = Math.round(performance.now() - startedAt)
   if (options.jsonOut) {

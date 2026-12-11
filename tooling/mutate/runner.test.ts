@@ -163,6 +163,48 @@ describe('in-memory Bun.plugin mutation runner', () => {
     expect(summary.scorePct).toBe(100)
   })
 
+  test('refuses to score mutants when an unmutated baseline test fails', async () => {
+    const dir = makeFixtureDir()
+    const targetPath = join(dir, 'calc.ts')
+    const brokenTestPath = join(dir, 'broken.test.ts')
+    const sourceText = 'export function add(a: number, b: number) { return a + b }\n'
+    writeFileSync(targetPath, sourceText, 'utf8')
+    writeFileSync(
+      brokenTestPath,
+      [
+        "import { expect, test } from 'bun:test'",
+        "import { add } from './calc.ts'",
+        "test('broken baseline', () => { expect(add(1, 1)).toBe(999) })",
+      ].join('\n'),
+      'utf8',
+    )
+    const mutants = generateMutants({
+      file: 'calc.ts',
+      sourceText,
+      lineRanges: null,
+      includeSqlDurability: false,
+    })
+
+    await expect(
+      runFileMutations({
+        target: {
+          file: 'calc.ts',
+          group: 'custom',
+          stage1: [brokenTestPath],
+          stage2: [],
+          includeSqlDurability: false,
+        },
+        mutants,
+        ignoredCount: 0,
+        sourceText,
+        concurrency: 1,
+        timeoutMs: 5_000,
+        cwd: dir,
+        preloadPath: DEFAULT_PRELOAD_PATH,
+      }),
+    ).rejects.toThrow(/Unmutated baseline test\(s\) failed/)
+  })
+
   test('parses CLI flags and validates invalid options', () => {
     const parsed = parseCliArgs([
       '--changed',

@@ -116,4 +116,17 @@ describe("a source's plan", () => {
       'Invalid stream settings in sources/test.json: deletes',
     )
   })
+
+  test('skips disabled streams, rejects duplicate discovered stream names, and preserves existing unavailable reasons', () => {
+    const disabled = { ...source, streams: { issue: { enabled: false } } }
+    expect(planStreams(disabled, [issue])).toEqual([])
+
+    expect(() => planStreams(source, [issue, issue])).toThrow('two streams named "issue"')
+
+    const alreadyUnavailable: StreamSchema = { ...issue, unavailable: 'upstream retired' }
+    const [planned] = planStreams({ ...source, streams: { issue: { mode: 'append' as const } } }, [
+      alreadyUnavailable,
+    ])
+    expect(planned!.stream.unavailable).toBe('upstream retired')
+  })
 })

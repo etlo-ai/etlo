@@ -75,6 +75,134 @@ function assertEditorInvariants(state: DashboardEditorState) {
   expect(filterIds.size).toBe(filters.length)
 }
 
+function assertEditorStepPostconditions(
+  prev: DashboardEditorState,
+  event: DashboardEditorEvent,
+  next: DashboardEditorState,
+  effects: DashboardEditorEffect[],
+) {
+  const types = effects.map((effect) => effect.type)
+  const canAct = !prev.leaving && !prev.startingOver
+
+  switch (event.type) {
+    case 'edited':
+    case 'block-added':
+    case 'block-duplicated':
+    case 'block-removed':
+    case 'undo-pressed':
+    case 'redo-pressed':
+    case 'agent-change-kept':
+    case 'agent-change-undone': {
+      const from = prev.stack ?? event.base
+      if (prev.startingOver || !from) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+        return
+      }
+      if (event.type === 'edited') {
+        expect(next.sent).toBe(true)
+        expect(types.slice(0, 2)).toEqual(['send-draft', 'keep-stack'])
+        if (event.edit.kind === 'filter' && 'default' in event.edit.patch) {
+          expect(effects).toContainEqual({ type: 'clear-filter-value', filterId: event.edit.id })
+        } else {
+          expect(types).toEqual(['send-draft', 'keep-stack'])
+        }
+      } else if (event.type === 'block-added') {
+        expect(next.sent).toBe(true)
+        expect(next.selection).toEqual({ kind: 'block', id: event.block.id })
+        expect(types).toEqual(['send-draft', 'keep-stack'])
+      } else if (event.type === 'agent-change-kept') {
+        expect(next.stack?.agent).toBeUndefined()
+        expect(types).toEqual(['keep-stack'])
+      } else if (event.type === 'agent-change-undone') {
+        if (!from.agent) {
+          expect(next).toBe(prev)
+          expect(effects).toEqual([])
+        } else {
+          expect(types).toEqual(['send-draft', 'keep-stack'])
+        }
+      } else if (next !== prev) {
+        expect(next.sent).toBe(true)
+        expect(types).toEqual(['send-draft', 'keep-stack'])
+      } else {
+        expect(effects).toEqual([])
+      }
+      return
+    }
+    case 'draft-change-heard':
+      expect(next).toBe(prev)
+      expect(effects).toEqual(prev.startingOver ? [] : [{ type: 'fetch-agent-change', change: event.change }])
+      return
+    case 'agent-change-arrived':
+      if (prev.startingOver) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      } else {
+        expect(next.sent).toBe(true)
+        expect(next.stack?.agent?.turnId).toBe(event.mark.turnId)
+        expect(types).toEqual(['keep-stack'])
+      }
+      return
+    case 'selected':
+      expect(next.selection).toEqual(event.selection)
+      expect(effects).toEqual([])
+      return
+    case 'preview-switched':
+      expect(next.preview).toBe(event.on)
+      expect(effects).toEqual([{ type: 'report-preview', on: event.on }])
+      return
+    case 'done-pressed':
+      expect(next).toBe(prev)
+      expect(effects).toEqual(canAct ? [{ type: 'save-draft' }] : [])
+      return
+    case 'discard-pressed':
+      expect(next).toBe(prev)
+      expect(effects).toEqual(canAct ? [{ type: 'discard-draft' }] : [])
+      return
+    case 'save-answered':
+      if (event.answer === null || event.answer.saved) {
+        expect(next.leaving).toBe(true)
+        expect(effects).toEqual([{ type: 'leave' }])
+      } else {
+        const widget = event.answer.errors[0]?.widget
+        expect(next.leaving).toBe(prev.leaving)
+        expect(next.selection).toEqual(widget ? { kind: 'block', id: widget } : prev.selection)
+        expect(effects).toEqual([])
+      }
+      return
+    case 'draft-discarded':
+      expect(next.leaving).toBe(true)
+      expect(effects).toEqual([{ type: 'leave' }])
+      return
+    case 'start-over-pressed':
+      if (!canAct) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      } else {
+        expect(next.startingOver).toBe(true)
+        expect(effects).toEqual([{ type: 'start-over' }])
+      }
+      return
+    case 'started-over':
+      expect(next).toEqual({ ...initialDashboardEditor, leaving: prev.leaving })
+      expect(effects).toEqual([{ type: 'report-started-over' }])
+      return
+    case 'start-over-failed':
+      expect(next.startingOver).toBe(false)
+      expect(effects).toEqual([])
+      return
+    case 'editing-stopped':
+      if (!prev.leaving) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      } else {
+        expect(next).toBe(initialDashboardEditor)
+        expect(effects).toEqual([{ type: 'forget-draft-results' }])
+      }
+      return
+  }
+}
+
 function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
   const dispatch = (real: EditorReal, event: DashboardEditorEvent) => {
     const prev = deepFreeze(structuredClone(real.state))
@@ -83,29 +211,7 @@ function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
     real.state = next
     real.effects.push(...stepEffects)
     assertEditorInvariants(next)
-
-    if (prev.startingOver) {
-      const forbidden = stepEffects.filter((effect) =>
-        [
-          'send-draft',
-          'keep-stack',
-          'save-draft',
-          'discard-draft',
-          'start-over',
-          'fetch-agent-change',
-        ].includes(effect.type),
-      )
-      expect(forbidden).toEqual([])
-    }
-    if (
-      prev.leaving &&
-      (event.type === 'done-pressed' ||
-        event.type === 'discard-pressed' ||
-        event.type === 'start-over-pressed')
-    ) {
-      expect(next).toBe(prev)
-      expect(stepEffects).toEqual([])
-    }
+    assertEditorStepPostconditions(prev, event, next, stepEffects)
   }
 
   const pickBlockId = (real: EditorReal, idx: number) => {
@@ -120,13 +226,14 @@ function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
         idx: fc.nat(8),
         title: fc.constantFrom('New Title', 'Updated', 'A'),
         merge: fc.option(fc.constantFrom('title', 'desc'), { nil: undefined }),
+        hasBase: fc.boolean(),
       })
-      .map(({ idx, title, merge }) => ({
+      .map(({ idx, title, merge, hasBase }) => ({
         check: () => true,
         run: (_m: object, r: EditorReal) =>
           dispatch(r, {
             type: 'edited',
-            base: baseStack,
+            base: hasBase ? baseStack : null,
             edit: { kind: 'widget', id: pickBlockId(r, idx), patch: { title } },
             options: merge ? { merge } : undefined,
           }),
@@ -172,6 +279,32 @@ function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
       run: (_m: object, r: EditorReal) => dispatch(r, { type: 'redo-pressed', base: baseStack }),
       toString: () => 'redo-pressed()',
     }),
+    fc.constant({
+      check: () => true,
+      run: (_m: object, r: EditorReal) => dispatch(r, { type: 'agent-change-kept', base: baseStack }),
+      toString: () => 'agent-change-kept()',
+    }),
+    fc.constant({
+      check: () => true,
+      run: (_m: object, r: EditorReal) => dispatch(r, { type: 'agent-change-undone', base: baseStack }),
+      toString: () => 'agent-change-undone()',
+    }),
+    fc.constantFrom('t1', 't2').map((turnId) => ({
+      check: () => true,
+      run: (_m: object, r: EditorReal) =>
+        dispatch(r, {
+          type: 'draft-change-heard',
+          change: {
+            type: 'draft-changed',
+            dashboardId: 'sales',
+            by: 'agent',
+            turnId,
+            blocks: ['b1'],
+            filters: [],
+          },
+        }),
+      toString: () => `draft-change-heard(${turnId})`,
+    })),
     fc.constantFrom('t1', 't2').map((turnId) => ({
       check: () => true,
       run: (_m: object, r: EditorReal) => {
@@ -206,17 +339,28 @@ function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
       run: (_m: object, r: EditorReal) => dispatch(r, { type: 'done-pressed' }),
       toString: () => 'done-pressed()',
     }),
+    fc.constant({
+      check: () => true,
+      run: (_m: object, r: EditorReal) => dispatch(r, { type: 'discard-pressed' }),
+      toString: () => 'discard-pressed()',
+    }),
     fc
       .constantFrom<SaveAnswer | null>(
         null,
         { saved: true, dashboard: initialDash, commit: 'c1', head: 'h1', unresolved: [] },
         { saved: false, errors: [{ widget: 'b1', error: 'err' }] },
+        { saved: false, errors: [{ widget: '', error: 'err' }] },
       )
       .map((answer) => ({
         check: () => true,
         run: (_m: object, r: EditorReal) => dispatch(r, { type: 'save-answered', answer }),
         toString: () => 'save-answered()',
       })),
+    fc.constant({
+      check: () => true,
+      run: (_m: object, r: EditorReal) => dispatch(r, { type: 'draft-discarded' }),
+      toString: () => 'draft-discarded()',
+    }),
     fc.constant({
       check: () => true,
       run: (_m: object, r: EditorReal) => dispatch(r, { type: 'start-over-pressed' }),
@@ -229,6 +373,11 @@ function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
     }),
     fc.constant({
       check: () => true,
+      run: (_m: object, r: EditorReal) => dispatch(r, { type: 'start-over-failed' }),
+      toString: () => 'start-over-failed()',
+    }),
+    fc.constant({
+      check: () => true,
       run: (_m: object, r: EditorReal) => dispatch(r, { type: 'editing-stopped' }),
       toString: () => 'editing-stopped()',
     }),
@@ -236,7 +385,7 @@ function makeEditorCommands(): fc.Arbitrary<fc.Command<object, EditorReal>>[] {
 }
 
 describe('dashboard-editor-reducer and draft stack PBT', () => {
-  test('stateful command sequences preserve immutability and stack invariants', () => {
+  test('stateful command sequences preserve immutability and transition postconditions', () => {
     fc.assert(
       fc.property(fc.commands(makeEditorCommands(), { maxCommands: 30 }), (cmds) => {
         fc.modelRun(

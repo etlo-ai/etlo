@@ -245,7 +245,8 @@ describe('overwrite and append modes with deletes: remove', () => {
 
   test('migrating append mode from mark to remove preserves live child rows when a live parent and tombstone shared _synced_at', async () => {
     const engine = await openTestEngine()
-    const destination = new DuckDBDestination(duckdbOf(engine))
+    let now = Date.UTC(2026, 0, 1, 0, 0, 0)
+    const destination = new DuckDBDestination(duckdbOf(engine), {}, () => new Date(now))
     const layout = normalizeStream(issues('incremental'))
     const base = {
       namespace: 'test',
@@ -260,6 +261,9 @@ describe('overwrite and append modes with deletes: remove', () => {
       [item(1, { title: 'Live' }), item(1, { title: 'Dead', _deleted: true })],
       [childOf(1, 'keep')],
     )
+    await mark.commit()
+    now += 1_000
+    await mark.write([item(1, { title: 'LaterDead', _deleted: true })], [childOf(1, 'drop')])
     await mark.commit()
     await mark.complete()
 

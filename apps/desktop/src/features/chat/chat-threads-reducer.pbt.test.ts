@@ -3,6 +3,7 @@ import fc from 'fast-check'
 import {
   chatThreadsReducer,
   initialChatThreads,
+  sessionKey,
   STILL_ANSWERING,
   type ChatThreadsEffect,
   type ChatThreadsEvent,
@@ -42,6 +43,134 @@ interface ChatReal {
   effects: ChatThreadsEffect[]
 }
 
+function expectedFreshSelection(prev: ChatThreadsState): ChatThreadsState['selection'] {
+  return { kind: 'new', n: prev.selection.kind === 'new' ? prev.selection.n + 1 : 0 }
+}
+
+function assertStepPostconditions(
+  prev: ChatThreadsState,
+  event: ChatThreadsEvent,
+  next: ChatThreadsState,
+  effects: ChatThreadsEffect[],
+) {
+  expect(sessionKey(next.selection)).toBe(
+    next.selection.kind === 'new' ? `new-${next.selection.n}` : `thread-${next.selection.id}`,
+  )
+  const hasSend = effects.some((effect) => effect.type === 'send')
+  const hasToast = effects.some((effect) => effect.type === 'show-toast')
+  expect(hasSend && hasToast).toBe(false)
+
+  switch (event.type) {
+    case 'asked': {
+      if (event.session.kind === 'open' && event.session.answering) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([{ type: 'show-toast', toast: STILL_ANSWERING }])
+        return
+      }
+      const needsFresh = event.session.kind === 'none' || (event.fresh && !event.session.empty)
+      if (needsFresh) {
+        expect(next.selection).toEqual(expectedFreshSelection(prev))
+        expect(next.waiting.prompts).toHaveLength(prev.waiting.prompts.length + 1)
+        expect(next.waiting.prompts.at(-1)?.text).toBe(event.text)
+        expect(effects).toEqual(event.session.kind === 'open' ? [{ type: 'stop-answer' }] : [])
+        expect(next.draft).toBe(prev.waiting.focus ? prev.draft : '')
+      } else {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([{ type: 'send', text: event.text }])
+      }
+      return
+    }
+    case 'prefill-started': {
+      if (event.session.kind === 'open' && event.session.answering) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([{ type: 'show-toast', toast: STILL_ANSWERING }])
+        return
+      }
+      const leaves = event.fresh && (event.session.kind === 'none' || !event.session.empty)
+      expect(next.draft).toBe(event.text)
+      expect(next.waiting.focus).toBe(true)
+      expect(next.selection).toEqual(leaves ? expectedFreshSelection(prev) : prev.selection)
+      expect(effects).toEqual(leaves && event.session.kind === 'open' ? [{ type: 'stop-answer' }] : [])
+      return
+    }
+    case 'new-chat-pressed': {
+      if (event.session.kind === 'none') {
+        expect(next.selection).toEqual(expectedFreshSelection(prev))
+        expect(effects).toEqual([])
+      } else if (event.session.empty) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      } else if (event.session.answering) {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([{ type: 'show-toast', toast: STILL_ANSWERING }])
+      } else {
+        expect(next.selection).toEqual(expectedFreshSelection(prev))
+        expect(effects).toEqual([{ type: 'stop-answer' }])
+      }
+      return
+    }
+    case 'thread-picked': {
+      expect(next.selection).toEqual({ kind: 'thread', id: event.id })
+      expect(next.draft).toBe(prev.waiting.focus ? prev.draft : '')
+      expect(effects).toEqual(event.session.kind === 'open' ? [{ type: 'stop-answer' }] : [])
+      return
+    }
+    case 'thread-deleted': {
+      const shown =
+        prev.selection.kind === 'thread'
+          ? prev.selection.id
+          : event.session.kind === 'open'
+            ? event.session.thread
+            : undefined
+      if (shown === event.id) {
+        expect(next.selection).toEqual(expectedFreshSelection(prev))
+        expect(effects).toEqual(event.session.kind === 'open' ? [{ type: 'stop-answer' }] : [])
+      } else {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      }
+      return
+    }
+    case 'session-opened': {
+      if (event.session.kind === 'open' && prev.waiting.prompts.length > 0) {
+        expect(next.waiting.prompts).toEqual([])
+        expect(effects).toEqual(prev.waiting.prompts.map((prompt) => ({ type: 'send' as const, ...prompt })))
+      } else {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      }
+      return
+    }
+    case 'composer-rendered': {
+      if (event.session.kind === 'open' && event.shown && prev.waiting.focus) {
+        expect(next.waiting.focus).toBe(false)
+        expect(effects).toEqual([{ type: 'focus-composer' }])
+      } else {
+        expect(next).toBe(prev)
+        expect(effects).toEqual([])
+      }
+      return
+    }
+    case 'focus-requested':
+      expect(next.waiting.focus).toBe(true)
+      expect(effects).toEqual([])
+      if (prev.waiting.focus) expect(next).toBe(prev)
+      return
+    case 'draft-typed':
+      expect(next.draft).toBe(event.text)
+      expect(effects).toEqual([])
+      return
+    case 'message-sent':
+      expect(next.draft).toBe('')
+      expect(effects).toEqual([])
+      return
+    case 'panel-closed':
+      expect(next).toBe(initialChatThreads)
+      expect(effects).toEqual([])
+      return
+  }
+}
+
 function makeChatCommands(
   sessionArb: fc.Arbitrary<SessionOnScreen>,
 ): fc.Arbitrary<fc.Command<object, ChatReal>>[] {
@@ -51,27 +180,7 @@ function makeChatCommands(
     const next = chatThreadsReducer(prev, event, (effect) => stepEffects.push(effect))
     real.state = next
     real.effects.push(...stepEffects)
-
-    if (next.selection.kind === 'new') {
-      expect(Number.isInteger(next.selection.n) && next.selection.n >= 0).toBe(true)
-    }
-    expect(typeof next.draft).toBe('string')
-    expect(Array.isArray(next.waiting.prompts)).toBe(true)
-
-    const hasSend = stepEffects.some((effect) => effect.type === 'send')
-    const hasToast = stepEffects.some((effect) => effect.type === 'show-toast')
-    expect(hasSend && hasToast).toBe(false)
-
-    if (
-      (event.type === 'asked' || event.type === 'prefill-started') &&
-      event.session.kind === 'open' &&
-      event.session.answering
-    ) {
-      expect(next).toBe(prev)
-      expect(stepEffects).toEqual([{ type: 'show-toast', toast: STILL_ANSWERING }])
-    }
-    if (event.type === 'panel-closed') expect(next).toBe(initialChatThreads)
-    if (event.type === 'message-sent') expect(next.draft).toBe('')
+    assertStepPostconditions(prev, event, next, stepEffects)
     return { next, stepEffects }
   }
 
@@ -126,16 +235,14 @@ function makeChatCommands(
     sessionArb.map((session) => ({
       check: () => true,
       run: (_m: object, r: ChatReal) => {
-        const { next } = dispatch(r, { type: 'session-opened', session })
-        if (session.kind === 'open') expect(next.waiting.prompts).toHaveLength(0)
+        dispatch(r, { type: 'session-opened', session })
       },
       toString: () => 'session-opened()',
     })),
     fc.record({ shown: fc.boolean(), session: sessionArb }).map(({ shown, session }) => ({
       check: () => true,
       run: (_m: object, r: ChatReal) => {
-        const { next } = dispatch(r, { type: 'composer-rendered', shown, session })
-        if (session.kind === 'open' && shown) expect(next.waiting.focus).toBe(false)
+        dispatch(r, { type: 'composer-rendered', shown, session })
       },
       toString: () => `composer-rendered(${shown})`,
     })),
@@ -171,7 +278,7 @@ function makeChatCommands(
 }
 
 describe('chat-threads-reducer stateful PBT', () => {
-  test('stateful command sequences preserve immutability and thread state invariants', () => {
+  test('stateful command sequences preserve immutability and transition postconditions', () => {
     fc.assert(
       fc.property(fc.commands(makeChatCommands(arbRealisticSession), { maxCommands: 30 }), (cmds) => {
         fc.modelRun(() => ({ model: {}, real: { state: initialChatThreads, effects: [] } }), cmds)

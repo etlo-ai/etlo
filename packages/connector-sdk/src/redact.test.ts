@@ -188,3 +188,8 @@ test('maskDeep and maskBody preserve own __proto__ keys without mutating prototy
   expect(body).toContain('"__proto__":')
   expect(body).toContain('"token":"***"')
 })
+
+test('errorMessage unwraps Error instances and stringifies non-Error throws', () => {
+  expect(errorMessage(new Error('boom'))).toBe('boom')
+  expect(errorMessage('plain')).toBe('plain')
+})

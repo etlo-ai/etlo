@@ -9,7 +9,7 @@ import { type JunitReport, planRerun, rerunVerdict, testCases, type TestCase } f
 import { removeInBackground, RUN_FOLDER_VARIABLE, runFoldersRoot, startRunFolder } from './test-runs'
 import { applyPartitionArgs } from './test-partition'
 
-const MAX_DEFAULT_WORKERS = 8
+const MAX_DEFAULT_WORKERS = 16
 
 export interface WorkerBudget {
   main: number

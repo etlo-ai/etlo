@@ -33,6 +33,10 @@ describe('clientAddress', () => {
     expect(clientAddress('172.28.0.3', '198.51.100.7, fd7a::2', trusted)).toBe('198.51.100.7')
     // Bun: an IPv4 peer on a dual-stack socket is reported in the mapped form.
     expect(clientAddress('::ffff:172.28.0.3', '198.51.100.7', trusted)).toBe('198.51.100.7')
+
+    const partialByte = proxies('100.64.0.0/10')
+    expect(clientAddress('100.127.0.1', '198.51.100.7', partialByte)).toBe('198.51.100.7')
+    expect(clientAddress('100.128.0.1', '198.51.100.7', partialByte)).toBe('100.128.0.1')
   })
 
   test('falls back to the peer when the header has nothing usable', () => {

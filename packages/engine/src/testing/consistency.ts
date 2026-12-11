@@ -80,13 +80,14 @@ export async function assertEngineConsistency(engine: Engine): Promise<void> {
   const meta = engine['meta'] as MetaDatabase
   const relations = await listWarehouseRelations(db)
   const present = new Set(relations.map((relation) => `${relation.schema_name}.${relation.name}`))
-  const problems: string[] = []
-
-  for (const revision of meta.tables.tables()) {
-    problems.push(...(await auditTableRevision(db, revision, present)))
-  }
-  problems.push(...orphanedStagingProblems(relations))
-  problems.push(...stuckSyncRunProblems(meta))
+  const revisionProblems = await Promise.all(
+    meta.tables.tables().map((revision) => auditTableRevision(db, revision, present)),
+  )
+  const problems: string[] = [
+    ...revisionProblems.flat(),
+    ...orphanedStagingProblems(relations),
+    ...stuckSyncRunProblems(meta),
+  ]
 
   if (problems.length === 0) return
   const listed = problems.map((problem, index) => `  ${index + 1}. ${problem}`)
