@@ -35,8 +35,16 @@ interface SqlModelCheck extends BaseModelCheck {
 export type ModelCheck = UniqueModelCheck | NotNullModelCheck | AcceptedValuesModelCheck | SqlModelCheck
 
 export type ModelCheckInput =
-  | (Omit<UniqueModelCheck, 'onFail'> & { onFail?: ModelCheckOnFail })
-  | (Omit<NotNullModelCheck, 'onFail'> & { onFail?: ModelCheckOnFail })
+  | (Omit<UniqueModelCheck, 'onFail' | 'columns'> & {
+      columns?: string[]
+      column?: string
+      onFail?: ModelCheckOnFail
+    })
+  | (Omit<NotNullModelCheck, 'onFail' | 'columns'> & {
+      columns?: string[]
+      column?: string
+      onFail?: ModelCheckOnFail
+    })
   | (Omit<AcceptedValuesModelCheck, 'onFail'> & { onFail?: ModelCheckOnFail })
   | (Omit<SqlModelCheck, 'onFail'> & { onFail?: ModelCheckOnFail })
 

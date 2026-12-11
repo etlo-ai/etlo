@@ -314,6 +314,23 @@ describe('sql-lint read-only, secret masking, and permission boundaries', () => 
     expect(JSON.stringify(warnings)).not.toContain(secret)
     expect(warnings[0]?.where).toContain('***')
 
+    const filterSecretWarnings = await engine.lintDashboard(owner, {
+      id: 'board',
+      title: 'Board',
+      filters: [{ id: 'region', label: 'Region', type: 'select', default: { exclude: [secret] } }],
+      blocks: [
+        {
+          id: 'global_kpi',
+          title: 'Global',
+          type: 'kpi',
+          sql: 'select count(*) as value from models.events',
+          ignoresFilters: true,
+        },
+      ],
+    })
+    expect(filterSecretWarnings.map((w) => w.code)).toContain('ignores-filters-keeps-defaults')
+    expect(JSON.stringify(filterSecretWarnings)).not.toContain(secret)
+
     const { model: readModel, prompts: readPrompts } = scriptedModel([
       step({ tool: 'get_dashboard', input: { id: 'secret_board' } }),
       step({ text: 'Done.' }),

@@ -5,7 +5,7 @@ import type { Engine } from '../engine.ts'
 import { leafModelsOfMetric } from '../shared/metrics.ts'
 import { truncateCells } from '../shared/truncate-cells.ts'
 import { metricFileSchema, metricQueryOptionsSchema } from '../workspace/metric-file.ts'
-import { withValueChanges } from './project-tools.ts'
+import { withValueChanges } from './project-tool-feedback.ts'
 
 const MAX_AGENT_METRIC_ROWS = 100
 const MAX_AGENT_CELL_CHARS = 200
@@ -52,10 +52,7 @@ export function metricTools(engine: Engine, principal: Principal) {
 
     save_metric: tool({
       description:
-        'Create or update a governed single-model or derived metric in metrics/<id>.json. ' +
-        'For a single-model metric set model + aggregate sql (e.g. sum(amount)) + optional rows/timeMode (keep simple metric row filters in rows without rewriting model SQL unless requested); omit timeColumn and dimensions to inherit them from the model (only set them to override). ' +
-        'For a derived metric set metrics (map of alias -> existing metric id, at least 2) + scalar DuckDB sql over those aliases (e.g. ad_spend / nullif(new_customers, 0); acyclic DAG, max depth 4, no aggregates). ' +
-        'Validated via DuckDB SQL AST and dry-run before saving.',
+        'Save a single-model metric (model + aggregate sql + optional rows/timeMode; inherit timeColumn/dimensions by omitting) or derived metric (metrics map of >=2 aliases + scalar sql, acyclic max depth 4). Validated via DuckDB AST and dry-run.',
       inputSchema: metricFileSchema,
       execute: async (metric) => {
         const saved = await engine.saveMetric(principal, metric, inTurn)
@@ -81,10 +78,7 @@ export function metricTools(engine: Engine, principal: Principal) {
 
     query_metric: tool({
       description:
-        'Query a governed single-model or derived metric deterministically with optional period, grain, breakdown dimension, bound-parameter filters, and comparison period. ' +
-        'Derived metrics aggregate each leg independently and combine via FULL OUTER JOIN over shared dimensions. ' +
-        'Falls back to the metric defaultPeriod and defaultGrain when omitted (pass null to override). ' +
-        'Returns rows, comparison bounds, target (when set), compiled SQL, and the unioned trust envelope.',
+        'Query a governed metric with optional period, grain, breakdown, filters, and compare. Falls back to defaultPeriod/defaultGrain when omitted (null overrides). Returns rows, compiled SQL, target, and trust envelope.',
       inputSchema: queryMetricInput,
       execute: async (input) => {
         const result = await engine.queryMetric(principal, {

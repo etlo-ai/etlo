@@ -70,7 +70,9 @@ const widgetFieldsSchema = z.object({
   sql: z
     .string()
     .optional()
-    .describe('One DuckDB SELECT statement (mutually exclusive with metric and metrics)'),
+    .describe(
+      'One DuckDB SELECT (mutually exclusive with metric/metrics). SQL KPIs must return column "value" (+ optional "previous").',
+    ),
   metric: z
     .string()
     .min(1)
@@ -102,13 +104,13 @@ const widgetFieldsSchema = z.object({
     .catchall(z.string().min(1))
     .optional()
     .describe(
-      'Metric widgets: explicit mapping of dashboard filter id -> canonical dimension key or time column',
+      'Metric widgets: explicit mapping of dashboard filter id -> declared model dimension key or time column (use a SQL widget for non-dimension filters)',
     ),
   rows: z
     .string()
     .optional()
     .describe(
-      'One DuckDB SELECT for the widget rows this widget computes from, read by sql as relation rows',
+      'Ungrouped DuckDB SELECT read by sql as relation rows; must select every grouped column (x, series, grain, breakdowns) as-is with the same name',
     ),
   x: z.string().optional(),
   y: z.union([z.string(), z.array(z.string())]).optional(),
@@ -120,7 +122,7 @@ const widgetFieldsSchema = z.object({
     .array(z.object({ column: z.string(), label: z.string().optional() }))
     .optional()
     .describe(
-      'SQL widgets: plain column names the widget can be broken down by (up to 12), used with {{breakdown}} and series. Metric widgets: optional subset of model dimensions for time-series charts (omit to inherit all; omit on KPIs, pies, and categorical grain: null charts)',
+      'SQL widgets: plain rows column names (<=12); requires {{breakdown}} in sql and series naming its output column. Metric widgets: optional subset of model dimensions (omit to inherit all; omit on KPIs, pies, and grain: null charts)',
     ),
   breakdown: z
     .string()

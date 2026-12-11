@@ -71,6 +71,7 @@ export function buildAgent(engine: Engine, model: LanguageModel, context: AgentC
       openai: {
         reasoningEffort: AGENT_EFFORT,
         reasoningSummary: 'auto',
+        textVerbosity: 'low',
       } satisfies OpenAILanguageModelResponsesOptions,
     },
     prepareStep: ({ messages }) => ({ messages: cacheNewestMessage(messages) }),

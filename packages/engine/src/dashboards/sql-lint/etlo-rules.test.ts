@@ -15,6 +15,12 @@ import {
   checkWidgetHotJson,
 } from './etlo-rules.ts'
 import type { SqlLintWarning } from './rules.ts'
+import {
+  checkExcessiveTextBlocks,
+  checkGrainAutoDefault,
+  checkIgnoresFiltersDefaults,
+  checkSelectBlankDefault,
+} from './widget-rules.ts'
 
 afterEach(cleanup)
 
@@ -169,8 +175,8 @@ describe('etlo-native rules', () => {
       ),
     ).toEqual([])
     expect(
-      checkUnboundedKpiPeriod(raw, await stmts(comp.replace('raw.orders', 'raw.small')), catalog, 'w'),
-    ).toEqual([])
+      codes(checkUnboundedKpiPeriod(raw, await stmts(comp.replace('raw.orders', 'raw.small')), catalog, 'w')),
+    ).toEqual(['unbounded-kpi-period'])
   })
 
   test('widget-hot-json', async () => {
@@ -238,5 +244,38 @@ describe('etlo-native rules', () => {
         'select region, payload, notes, tags, sum(amount) as s from models.wide group by 1, 2, 3, 4',
       ]),
     ).toEqual([])
+  })
+
+  test('dashboard filter and layout mechanical lints (ignoresFilters defaults, blank select, grain auto, text blocks)', () => {
+    const filters = [
+      { id: 'period', label: 'Period', type: 'date_range' as const, default: 'last_30_days' },
+      { id: 'grain', label: 'Grain', type: 'grain' as const },
+      { id: 'region', label: 'Region', type: 'select' as const, default: { exclude: ['Internal'] } },
+      { id: 'owner', label: 'Owner', type: 'select' as const, multiple: true, default: [null, ''] },
+    ]
+    const kpi = { id: 'global', title: 'Global', type: 'kpi' as const, metric: 'rev', ignoresFilters: true }
+    expect(codes(checkIgnoresFiltersDefaults(kpi, filters, 'widget:global'))).toEqual([
+      'ignores-filters-keeps-defaults',
+    ])
+    expect(
+      checkIgnoresFiltersDefaults({ ...kpi, ignoresFilters: ['region'] }, filters, 'widget:global'),
+    ).toEqual([])
+    expect(codes(checkSelectBlankDefault(filters))).toEqual(['select-blank-default'])
+    expect(codes(checkGrainAutoDefault(filters))).toEqual(['grain-missing-auto-default'])
+    expect(
+      checkGrainAutoDefault([
+        { id: 'period', label: 'Period', type: 'date_range', default: 'last_30_days' },
+        { id: 'grain', label: 'Grain', type: 'grain', default: 'auto' },
+      ]),
+    ).toEqual([])
+    expect(
+      codes(
+        checkExcessiveTextBlocks({
+          id: 'noisy',
+          title: 'Noisy',
+          blocks: [{ id: 't1', type: 'text', markdown: 'A' }, { id: 't2', type: 'text', markdown: 'B' }, kpi],
+        }),
+      ),
+    ).toEqual(['excessive-text-blocks'])
   })
 })

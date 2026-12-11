@@ -50,6 +50,7 @@ describe('agent tool lintWarnings wiring', () => {
         input: {
           name: 'clean_events',
           sql: 'select id, created_at, amount from raw.events where not _deleted',
+          checks: [{ id: 'id_unique', kind: 'unique', columns: ['id'] }],
         },
       }),
       step({
@@ -132,9 +133,9 @@ describe('agent tool lintWarnings wiring', () => {
       lintWarnings?: SqlLintWarning[]
     }
     expect(warnedRes.saved).toBe(true)
-    expect(warnedRes.lintWarnings?.map((w) => w.code)).toEqual(
-      expect.arrayContaining(['missing-clock', 'unbounded-table']),
-    )
+    expect(warnedRes.lintWarnings?.map((w) => w.code)).toEqual(['unbounded-table'])
+    const savedWarned = await engine.dashboardDefinition(owner, 'warned')
+    expect(savedWarned?.blocks[0]).toMatchObject({ id: 'recent', clock: 'hour' })
 
     const failedRes = toolOutput(prompts[3], 'save_dashboard').value as Record<string, unknown>
     expect(failedRes.saved).toBe(false)
@@ -201,6 +202,15 @@ describe('agent tool lintWarnings wiring', () => {
     })) as Record<string, unknown>
     expect(brokenUpdate.applied).toBe(false)
     expect('lintWarnings' in brokenUpdate).toBe(false)
+
+    const clockUpdate = (await runTool(tools.update_block, {
+      id: 'intro',
+      set: { sql: 'select count(*) as value from models.events where created_at >= now() - interval 1 day' },
+    })) as Record<string, unknown>
+    expect(clockUpdate.applied).toBe(true)
+    expect('lintWarnings' in clockUpdate).toBe(false)
+    const draftAfter = await engine.dashboardDraft(owner, 'board')
+    expect(draftAfter.dashboard.blocks[0]).toMatchObject({ id: 'intro', clock: 'hour' })
   })
 
   test('redacts credential-like text from lintWarnings and stays advisory when EXPLAIN fails', async () => {
@@ -222,8 +232,8 @@ describe('agent tool lintWarnings wiring', () => {
       block: {
         id: 'w_password=supersecretvalue',
         title: 'Secret id',
-        type: 'kpi',
-        sql: 'select count(*) as value from models.events where created_at >= now() - interval 1 day',
+        type: 'table',
+        sql: 'select id, amount from models.events',
       },
     })) as Record<string, unknown> & { lintWarnings?: SqlLintWarning[] }
     expect(added.applied).toBe(true)

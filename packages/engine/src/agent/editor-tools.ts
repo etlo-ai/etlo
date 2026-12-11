@@ -1,7 +1,7 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import type { Principal } from '../auth/principal.ts'
-import type { BlockInput } from '../workspace/dashboard-file.ts'
+import { type BlockInput, inferSqlClock, withInferredBlockClock } from '../workspace/dashboard-file.ts'
 import { blockChanges, blockShape, dashboardShape, filterShape } from '../workspace/dashboard-shape.ts'
 import type { DraftEdit } from '../dashboards/draft-edits.ts'
 import type { Engine } from '../engine.ts'
@@ -53,7 +53,7 @@ export function draftTools(engine: Engine, principal: Principal, draft: DraftSco
           .describe('The id of the block to put it before; leave out to add it last'),
       }),
       execute: async ({ block, before }) => {
-        const added = toBlockDef(block)
+        const added = withInferredBlockClock(toBlockDef(block))
         const result = await edit({ kind: 'add', block: added, before })
         return withBlockLint(result, added.id)
       },
@@ -66,7 +66,8 @@ export function draftTools(engine: Engine, principal: Principal, draft: DraftSco
         'change first; on errors the draft stays as it was and the errors are returned.',
       inputSchema: z.object({ id: z.string(), set: blockChanges }),
       execute: async ({ id, set }) => {
-        const result = await edit({ kind: 'update', id, set })
+        const nextSet = await withInferredUpdateClock(engine, principal, draft, id, set)
+        const result = await edit({ kind: 'update', id, set: nextSet })
         return withBlockLint(result, id)
       },
     }),
@@ -156,6 +157,33 @@ export const EDITING = `The dashboard editor:
 function editedDraft(draft: DraftScope | undefined) {
   if (draft) return draft
   throw new Error('This tool works only in the dashboard editor, on the draft of the dashboard being edited.')
+}
+
+function stringField(record: Record<string, unknown>, key: string) {
+  const value = record[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function canInferClockForBlock(block: BlockDef | undefined) {
+  return (
+    block !== undefined && block.type !== 'text' && block.clock === undefined && !block.completePeriodsOnly
+  )
+}
+
+async function withInferredUpdateClock(
+  engine: Engine,
+  principal: Principal,
+  draft: DraftScope | undefined,
+  id: string,
+  set: Record<string, unknown>,
+) {
+  if (set.clock !== undefined || set.completePeriodsOnly === true) return set
+  const clock = inferSqlClock(`${stringField(set, 'rows')}\n${stringField(set, 'sql')}`)
+  if (!clock) return set
+  const { dashboardId } = editedDraft(draft)
+  const current = await engine.dashboardDraft(principal, dashboardId).catch(() => null)
+  const existing = current?.dashboard.blocks.find((block) => block.id === id)
+  return canInferClockForBlock(existing) ? { ...set, clock } : set
 }
 
 async function draftForAgent(engine: Engine, principal: Principal, draft: DraftScope) {

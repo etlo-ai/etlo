@@ -54,9 +54,13 @@ import {
 import { checkOrderByDisablesClustering, checkUnclusteredRangeFilter } from './storage-rules.ts'
 import {
   checkBareFilterPlaceholder,
+  checkExcessiveTextBlocks,
+  checkGrainAutoDefault,
+  checkIgnoresFiltersDefaults,
   checkMissingClock,
   checkMissingTimeOrder,
   checkRedundantFilterMap,
+  checkSelectBlankDefault,
   checkSlowJoinPlan,
   checkUnboundedChartRows,
   checkUnboundedTable,
@@ -145,7 +149,14 @@ async function lintWidgetWithContext(
 ): Promise<WidgetLintOutcome> {
   const where = `widget:${widget.id}`
   if (isMetricWidget(widget)) {
-    return { warnings: checkRedundantFilterMap(widget, filters, where), usage: null, statements: null }
+    return {
+      warnings: [
+        ...checkRedundantFilterMap(widget, filters, where),
+        ...checkIgnoresFiltersDefaults(widget, filters, where),
+      ],
+      usage: null,
+      statements: null,
+    }
   }
   const compiled = compileWidgetForLint(widget, filters)
   if (compiled === null) return { warnings: [], usage: null, statements: null }
@@ -165,6 +176,7 @@ async function lintWidgetWithContext(
     ...checkUnboundedChartRows(parsed.statements, ctx.catalog, widget, where, planJson),
     ...checkUnboundedKpiPeriod(rawWidgetSql, parsed.statements, ctx.catalog, where),
     ...checkBareFilterPlaceholder(rawWidgetSql, filters, where),
+    ...checkIgnoresFiltersDefaults(widget, filters, where),
     ...checkWidgetHotJson(parsed.statements, ctx.catalog, where),
     ...runRollupQueryRules(parsed.statements, ctx, where),
   ]
@@ -329,7 +341,12 @@ function checkFilterOptionsPlaceholders(filters: DashboardDef['filters']): SqlLi
 
 export async function lintDashboard(env: SqlLintEnv, dashboard: DashboardDef): Promise<SqlLintWarning[]> {
   try {
-    const filterWarnings = checkFilterOptionsPlaceholders(dashboard.filters)
+    const filterWarnings = [
+      ...checkFilterOptionsPlaceholders(dashboard.filters),
+      ...checkSelectBlankDefault(dashboard.filters),
+      ...checkGrainAutoDefault(dashboard.filters),
+      ...checkExcessiveTextBlocks(dashboard),
+    ]
     const widgets = dashboard.blocks.filter(isWidget)
     if (widgets.length === 0) return redactWarnings(env, filterWarnings)
     const [ctx, metricAsts, widgetDurationsMs] = await Promise.all([

@@ -237,7 +237,7 @@
           "packages/engine/src/agent/agent-connector-edits.test.ts": 6200,
           "packages/engine/src/agent/agent-value-change-causes.test.ts": 6400,
           "packages/engine/src/agent/agent-value-changes.test.ts": 8200,
-          "packages/engine/src/agent/agent.test.ts": 5500,
+          "packages/engine/src/agent/agent.test.ts": 5300,
           "packages/engine/src/agent/sign-ins/claude/cli.test.ts": 6100,
           "packages/engine/src/agent/sign-ins/codex/cli.test.ts": 6300,
           "packages/engine/src/agent/sign-ins/downloads.test.ts": 5600,
