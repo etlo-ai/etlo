@@ -3,6 +3,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MockLanguageModelV4 } from 'ai/test'
+import { z } from 'zod'
+import { dashboardShape } from '../workspace/dashboard-shape.ts'
 import { DEMO_METRIC_IDS } from '../workspace/demo-seed.ts'
 import { agentInstructions } from './agent.ts'
 import {
@@ -169,26 +171,21 @@ test('the agent can explore, recover from a validation error and save a dashboar
     { id: 'grain', label: 'Grain', type: 'grain', default: 'auto', follows: 'period' },
   ])
   expect(view.widgets[1]!.grain).toBe('day')
-  expect(JSON.stringify(prompts[0])).toContain('{{grain: ')
-  expect(JSON.stringify(prompts[0])).toContain('Default a grain filter to auto')
+  expect(systemPrompt(prompts[0])).toContain('{{grain: ')
+  expect(systemPrompt(prompts[0])).toContain('Default grain filters to "auto"')
   expect(view.widgets[0]!.ignoresFilters).toBe(true)
   const pivot = view.dashboard.blocks.find((block) => block.id === stagePivot.id)
   expect(pivot).toMatchObject({ type: 'pivot', totals: false, heat: true, width: 'full', height: 'tall' })
-  expect(JSON.stringify(prompts[0])).toContain('two dimensions')
   const funnel = view.dashboard.blocks.find((block) => block.id === stageFunnel.id)
   expect(funnel).toMatchObject({ type: 'funnel', palette: 'ocean', width: 'half', height: 'medium' })
-  expect(JSON.stringify(prompts[0])).toContain('palette: default, sunset or neon')
-  expect(JSON.stringify(prompts[0])).toContain('ordered stages → funnel')
   const bridge = view.dashboard.blocks.find((block) => block.id === pipelineBridge.id)
   expect(bridge).toMatchObject({ type: 'waterfall', total: false, width: 'half', height: 'medium' })
-  expect(JSON.stringify(prompts[0])).toContain('signed movements between two totals')
   expect(view.dashboard.blocks[1]).toMatchObject({ completePeriodsOnly: true })
-  expect(JSON.stringify(prompts[0])).toContain('completePeriodsOnly')
   expect(view.dashboard.blocks.find((block) => block.id === 'top_owners')).toMatchObject({ limit: 5 })
   const topOwners = view.widgets.find((widget) => widget.id === 'top_owners')!
   expect(topOwners.result!.rows.map((row) => row.owner).at(-1)).toBe('Other')
   expect(topOwners.result!.rows).toHaveLength(6)
-  expect(JSON.stringify(prompts[0])).toContain('limit: N')
+  expect(JSON.stringify(z.toJSONSchema(dashboardShape))).toContain('sum the rest into \\"Other\\"')
 
   expect(turn.usage).toMatchObject({ model: 'mock-model-id', inputTokens: 50, outputTokens: 50 })
   expect(metaOf(engine).chat.turns(1)).toEqual([
@@ -408,12 +405,11 @@ test('the agent saves a KPI that compares with the previous period through the p
   expect(widget.comparison).toMatchObject({ kind: 'previous' })
 
   const instructions = agentInstructions({ principal: owner, timezone: UTC })
-  expect(instructions).toContain('{{period.previous: closed_at}}')
-  expect(instructions).toContain('{{period.year_ago: closed_at}}')
-  expect(instructions).toContain('filter (where {{period: closed_at}}) as value')
+  expect(instructions).toContain('{{period.previous: col}}')
+  expect(instructions).toContain('{{period.year_ago: col}}')
 })
 
-test("the agent saves a dashboard's description, which its instructions teach", async () => {
+test("the agent saves a dashboard's description, which its schema teaches", async () => {
   const description = 'Won revenue by owner, for the Monday pipeline review.'
   const script = [
     step({
@@ -430,15 +426,12 @@ test("the agent saves a dashboard's description, which its instructions teach", 
 
   expect(turn.answer).toContain('"saved":true')
   expect((await engine.dashboard(owner, 'owners')).dashboard.description).toBe(description)
-  expect(agentInstructions({ principal: owner, timezone: UTC })).toContain(
-    'description: a sentence or two under the title',
-  )
 })
 
 test("every role's instructions send the agent to get_dashboard to change a dashboard, not to the whole project", () => {
   for (const principal of [owner, member]) {
     const instructions = agentInstructions({ principal, timezone: UTC, dashboardId: 'sales' })
-    expect(instructions).toContain('To change a dashboard, read it with get_dashboard')
+    expect(instructions).toContain('Read dashboards with get_dashboard before saving edits')
     expect(instructions).toContain('what that message meant by "this", "it" or "this dashboard"')
     expect(instructions).not.toMatch(/get_project[^.\n]*(dashboard|definition)/)
   }
@@ -463,28 +456,19 @@ test("the agent's prompt names the project timezone and moves times to it with l
 test('the instructions teach live values beside the text block, and the placeholder beside widget SQL', () => {
   for (const editor of [undefined, {}]) {
     const instructions = agentInstructions({ principal: owner, timezone: UTC, dashboardId: 'sales', editor })
-    const layout = instructions.slice(
-      instructions.indexOf('Layout:'),
-      instructions.indexOf('Dashboard filters:'),
-    )
     for (const form of [
-      '{{revenue_kpi.value}}',
-      '{{by_region.region: first}}',
-      '{{revenue_kpi.change}}',
-      '{{revenue_kpi.comparison}}',
-      '{{period}}',
+      '{{widget.value}}',
+      '{{widget.col: first}}',
+      '{{widget.change}}',
+      '{{widget.comparison}}',
+      '{{filter_id}}',
     ]) {
-      expect(layout).toContain(form)
+      expect(instructions).toContain(form)
     }
-    expect(layout).toContain("In a text block's markdown, {{…}} is a live value")
-    expect(layout).toContain('never typed')
-    expect(layout).toContain('add the widget')
-    expect(layout).toContain('The period a change was compared with is that widget')
-    expect(layout).toContain('ORDER BY')
-    expect(layout).toContain('never one per widget')
-    expect(layout).toContain('liveValues')
-    expect(layout).toContain('repair those sentences in the same turn')
-    expect(instructions).toContain('In widget SQL, {{…}} is a filter placeholder')
+    expect(instructions).toContain('Never type live numbers')
+    expect(instructions).toContain('ORDER BY')
+    expect(instructions).toContain('liveValues')
+    expect(instructions).toContain('Filter SQL placeholders')
   }
 })
 

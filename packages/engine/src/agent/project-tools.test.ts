@@ -2,6 +2,8 @@ import { UTC } from '@etlo/calendar'
 import { afterEach, expect, test } from 'bun:test'
 import { cleanup, demoEngine, owner, workspaceOf } from '../testing/harness.ts'
 import { pickModelMetadata } from '../workspace/model-checks-file.ts'
+import { z } from 'zod'
+import { modelChecksListSchema, parseModelChecks } from '../workspace/model-checks-file.ts'
 import { agentInstructions } from './agent.ts'
 import { converse, scriptedModel, step, systemPrompt, toolOutput, user } from './agent-fixtures.ts'
 
@@ -213,4 +215,104 @@ test('save_project_context refuses content over 8 KB without changing context.md
     value: expect.stringMatching(/8,192|8 KB/),
   })
   expect(await engine.projectContext(owner)).toEqual({ kind: 'missing', markdown: '', bytes: 0 })
+})
+
+test('save_model warns on missing or weakened checks and accepts single column shorthand in JSON-Schema-safe checks', async () => {
+  expect(() => z.toJSONSchema(modelChecksListSchema)).not.toThrow()
+  expect(parseModelChecks([{ id: 'uniq_id', kind: 'unique', column: 'id' } as never])).toEqual([
+    { id: 'uniq_id', kind: 'unique', columns: ['id'], onFail: 'block' },
+  ])
+
+  const { model, prompts } = scriptedModel([
+    step({ tool: 'save_model', input: { name: 'tiny_deals', sql: 'select id, amount from demo.deal' } }),
+    step({
+      tool: 'save_model',
+      input: {
+        name: 'tiny_deals',
+        sql: 'select id, amount from demo.deal',
+        checks: [{ id: 'uniq_id', kind: 'unique', column: 'id', onFail: 'block' }],
+      },
+    }),
+    step({
+      tool: 'save_model',
+      input: {
+        name: 'tiny_deals',
+        sql: 'select id, amount from demo.deal',
+        checks: [{ id: 'uniq_id', kind: 'unique', columns: ['id'], onFail: 'warn' }],
+      },
+    }),
+    step({ text: 'Done.' }),
+  ])
+  const engine = await demoEngine({ languageModel: async () => model })
+
+  await converse(engine, { messages: [user('Save tiny_deals')] })
+
+  const first = toolOutput(prompts[1], 'save_model').value as { lintWarnings?: { code: string }[] }
+  expect(first.lintWarnings?.map((w) => w.code)).toContain('missing-model-checks')
+
+  const second = toolOutput(prompts[2], 'save_model').value as { lintWarnings?: { code: string }[] }
+  expect(second.lintWarnings ?? []).toEqual([])
+
+  const third = toolOutput(prompts[3], 'save_model').value as { lintWarnings?: { code: string }[] }
+  expect(third.lintWarnings?.map((w) => w.code)).toContain('model-checks-weakened')
+  expect(
+    modelChecksListSchema.safeParse([{ id: 'both', kind: 'unique', column: 'id', columns: ['id'] }]).success,
+  ).toBe(false)
+})
+
+test('save_dashboard returns kpiValues preview and auto-infers clock for now() widgets', async () => {
+  const { model, prompts } = scriptedModel([
+    step({
+      tool: 'save_dashboard',
+      input: {
+        id: 'kpi_preview',
+        title: 'KPI Preview',
+        blocks: [
+          {
+            id: 'total_deals',
+            type: 'kpi',
+            title: 'Total deals',
+            sql: 'select count(*) as value from demo.deal where closed_at <= now()',
+          },
+        ],
+      },
+    }),
+    step({ text: 'Saved.' }),
+  ])
+  const engine = await demoEngine({ languageModel: async () => model })
+
+  await converse(engine, { messages: [user('Build KPI preview')] })
+
+  const out = toolOutput(prompts[1], 'save_dashboard').value as {
+    kpiValues?: Record<string, { value: number }>
+    lintWarnings?: { code: string }[]
+  }
+  expect(out.kpiValues?.total_deals?.value).toBeGreaterThan(0)
+  expect(out.lintWarnings?.map((w) => w.code) ?? []).not.toContain('missing-clock')
+  const saved = await engine.dashboard(owner, 'kpi_preview')
+  const kpi = saved.dashboard.blocks[0]
+  expect(kpi && kpi.type === 'kpi' ? kpi.clock : undefined).toBe('hour')
+})
+
+test('save_project_context warns when context.md duplicates governed metric SQL or targets', async () => {
+  const { model, prompts } = scriptedModel([
+    step({
+      tool: 'save_project_context',
+      input: { markdown: 'Official pipeline metric: `sum(amount)` with target 500000 for total_pipeline.' },
+    }),
+    step({ text: 'Saved.' }),
+  ])
+  const engine = await demoEngine({ languageModel: async () => model })
+  await engine.saveMetric(owner, {
+    id: 'total_pipeline',
+    label: 'Total Pipeline',
+    model: 'deals',
+    sql: 'sum(amount)',
+    target: 500_000,
+  })
+
+  await converse(engine, { messages: [user('Save context')] })
+
+  const out = toolOutput(prompts[1], 'save_project_context').value as { lintWarnings?: { code: string }[] }
+  expect(out.lintWarnings?.map((w) => w.code)).toEqual(['context-duplicates-metric'])
 })

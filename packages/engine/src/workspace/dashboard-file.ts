@@ -78,6 +78,39 @@ const isHeight = (value: unknown): value is BlockHeight => BLOCK_HEIGHTS.include
 
 const defaultSize = (type: WidgetType) => DEFAULT_SIZE[type] ?? DEFAULT_SIZE.bar
 
+const SQL_COMMENTS_AND_STRINGS_RE = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'/g
+const HOUR_CLOCK_SQL_RE =
+  /\b(?:now|current_timestamp|localtimestamp|get_current_timestamp|transaction_timestamp)\s*(?:\(\s*\))?/i
+const DAY_CLOCK_SQL_RE = /\b(?:current_date|today\s*\(\s*\))/i
+const RELATIVE_DATE_LITERAL_RE = /\b(?:date|timestamp)\s+'(?:today|yesterday|tomorrow)'/i
+
+function stripSqlCommentsAndLiterals(sql: string) {
+  return sql.replace(SQL_COMMENTS_AND_STRINGS_RE, (match) => (match.startsWith("'") ? "''" : ' '))
+}
+
+export function inferSqlClock(sql: string): WidgetDef['clock'] {
+  if (sql.trim() === '') return undefined
+  const stripped = stripSqlCommentsAndLiterals(sql)
+  if (HOUR_CLOCK_SQL_RE.test(stripped)) return 'hour'
+  if (DAY_CLOCK_SQL_RE.test(stripped)) return 'day'
+  const withoutComments = sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
+  if (RELATIVE_DATE_LITERAL_RE.test(withoutComments)) return 'day'
+  return undefined
+}
+
+function inferWidgetClock(
+  widget: Pick<WidgetDef, 'clock' | 'completePeriodsOnly' | 'rows' | 'sql'>,
+): WidgetDef['clock'] {
+  if (widget.clock !== undefined || widget.completePeriodsOnly === true) return widget.clock
+  return inferSqlClock(`${widget.rows ?? ''}\n${widget.sql ?? ''}`)
+}
+
+export function withInferredBlockClock(block: BlockDef): BlockDef {
+  if (block.type === 'text') return block
+  const clock = inferWidgetClock(block)
+  return clock === undefined || clock === block.clock ? block : { ...block, clock }
+}
+
 function normalizeBlock(block: BlockInput): BlockDef {
   if (block.type === 'text') return normalizeTextBlock(block)
   const { width, height, ...widget } = block

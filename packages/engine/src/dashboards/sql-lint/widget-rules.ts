@@ -427,3 +427,78 @@ export function checkBareFilterPlaceholder(
     },
   ]
 }
+
+function hasNonEmptyFilterDefault(value: unknown): boolean {
+  if (value === undefined || value === null) return false
+  if (typeof value === 'string') return value.trim() !== ''
+  if (Array.isArray(value)) return value.length > 0
+  return true
+}
+
+export function checkIgnoresFiltersDefaults(
+  widget: WidgetDef,
+  filters: DashboardDef['filters'],
+  where: string,
+): SqlLintWarning[] {
+  if (widget.ignoresFilters !== true) return []
+  const activeDefaults = (filters ?? []).filter(
+    (filter) =>
+      filter.type !== 'date_range' && filter.type !== 'grain' && hasNonEmptyFilterDefault(filter.default),
+  )
+  if (activeDefaults.length === 0) return []
+  const listed = activeDefaults.map((f) => `${f.id}=${JSON.stringify(f.default)}`).join(', ')
+  return [
+    {
+      code: 'ignores-filters-keeps-defaults',
+      where,
+      message: `ignoresFilters: true pins ignored filters to their non-empty defaults (${listed}), not unfiltered.`,
+      fix: 'If this widget must bypass those defaults completely (unfiltered), use a SQL widget omitting those filter placeholders. If pinning to defaults is intended, keep as-is.',
+    },
+  ]
+}
+
+export function checkSelectBlankDefault(filters: DashboardDef['filters']): SqlLintWarning[] {
+  const warnings: SqlLintWarning[] = []
+  for (const filter of filters ?? []) {
+    if (filter.type !== 'select' || !Array.isArray(filter.default)) continue
+    if (filter.default.includes(null) && filter.default.includes('')) {
+      warnings.push({
+        code: 'select-blank-default',
+        where: `filter:${filter.id}`,
+        message: 'Select filter default mixes null and "" for blank values.',
+        fix: 'Use [null] alone for blank/unassigned select defaults.',
+      })
+    }
+  }
+  return warnings
+}
+
+export function checkExcessiveTextBlocks(dashboard: DashboardDef): SqlLintWarning[] {
+  const texts = dashboard.blocks.filter((block) => block.type === 'text')
+  const widgets = dashboard.blocks.filter((block) => block.type !== 'text')
+  if (texts.length < 2 || texts.length < widgets.length) return []
+  return [
+    {
+      code: 'excessive-text-blocks',
+      where: `dashboard:${dashboard.id}`,
+      message: `Dashboard has ${texts.length} text blocks for ${widgets.length} widgets.`,
+      fix: 'Use text blocks sparingly for top-level headings or executive summaries, not one per widget.',
+    },
+  ]
+}
+
+export function checkGrainAutoDefault(filters: DashboardDef['filters']): SqlLintWarning[] {
+  const all = filters ?? []
+  if (!all.some((f) => f.type === 'date_range')) return []
+  const warnings: SqlLintWarning[] = []
+  for (const filter of all) {
+    if (filter.type !== 'grain' || filter.default !== undefined) continue
+    warnings.push({
+      code: 'grain-missing-auto-default',
+      where: `filter:${filter.id}`,
+      message: `Grain filter "${filter.id}" has no default alongside a date_range filter.`,
+      fix: 'Set default: "auto" on the grain filter so bucket resolution adapts automatically to the selected date range.',
+    })
+  }
+  return warnings
+}

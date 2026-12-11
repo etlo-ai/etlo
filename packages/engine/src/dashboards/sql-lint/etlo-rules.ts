@@ -221,16 +221,17 @@ export function checkUnboundedKpiPeriod(
 ): SqlLintWarning[] {
   const { columns, usesYearAgo } = periodPlaceholdersOf(rawSql)
   if (columns.length === 0 || !hasFilteredAggregate(statements)) return []
-  const large = referencedCatalogTables(statements, catalog).find((t) => t.rows !== null && t.rows >= 50_000)
-  if (!large) return []
+  const target = referencedCatalogTables(statements, catalog)[0]
+  if (!target) return []
   const unbounded = columns.find((col) => !whereHasColumn(statements, catalog, col.bareLower))
   if (!unbounded) return []
   const comp = usesYearAgo ? 'period.year_ago' : 'period.previous'
+  const rowNote = target.rows !== null ? `all ${target.rows} rows of ` : ''
   return [
     {
       code: 'unbounded-kpi-period',
       where,
-      message: `Aggregate FILTER (WHERE {{period...}}) scans all ${large.rows} rows of ${large.displayName} without an outer WHERE bound on "${unbounded.raw}".`,
+      message: `Aggregate FILTER (WHERE {{period...}}) scans ${rowNote}${target.displayName} without an outer WHERE bound on "${unbounded.raw}".`,
       fix: `Add WHERE ({{period: ${unbounded.raw}}} OR {{${comp}: ${unbounded.raw}}}) so DuckDB prunes row groups before aggregating.`,
     },
   ]

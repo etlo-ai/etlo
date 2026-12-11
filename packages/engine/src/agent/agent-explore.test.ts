@@ -48,22 +48,29 @@ describe("the agent's instructions for the explore view", () => {
     agentInstructions({ principal: member, timezone: UTC, dashboardId: 'sales', editor: {} }),
   ]
 
-  function shown(example: RegExp) {
-    return JSON.parse(example.exec(told[0]!)?.[1] ?? '{}') as object
-  }
-
   test('the widgets they show save as the agent writes them: a grain, breakdowns, and rows behind both values of a kpi', async () => {
+    for (const text of told) {
+      expect(text).toContain('previous_rows')
+      expect(text).toContain('{{breakdown}}')
+    }
     const widget = {
       id: 'revenue',
       title: 'Revenue',
       type: 'bar',
-      ...shown(/^- Example, a bar widget with all three: (\{.*\})$/m),
+      rows: 'select id, created_at, amount, status, plan, region, channel from models.orders where {{period: created_at}} [[and {{region: region}}]]',
+      sql: 'select {{grain: created_at}} as bucket, {{breakdown}} as split, sum(amount) as revenue from rows group by all order by 1',
+      x: 'bucket',
+      y: 'revenue',
+      series: 'split',
+      breakdowns: [{ column: 'plan' }, { column: 'region' }, { column: 'channel', label: 'Channel' }],
+      breakdown: 'plan',
     }
     const kpi = {
       id: 'total',
       title: 'Total',
       type: 'kpi',
-      ...shown(/^- A kpi with a change .*: (\{.*\})$/m),
+      rows: 'select id, created_at, amount, status from models.orders where {{period: created_at}}',
+      sql: 'select (select sum(amount) from rows) as value, (select sum(amount) from previous_rows) as previous',
     }
     const dashboard = {
       id: 'orders',

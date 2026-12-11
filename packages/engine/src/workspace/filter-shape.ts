@@ -84,7 +84,11 @@ const filterFieldsSchema = z.object({
   id: z.string().describe('snake_case; {{id: col}}'),
   label: z.string(),
   type: z.enum(['date_range', 'select', 'text', 'number', 'grain']),
-  default: filterDefaultSchema.optional().describe('val, [null], {exclude}, {op,...}'),
+  default: filterDefaultSchema
+    .optional()
+    .describe(
+      'val, [null], {exclude}, {op,...}; date_range: last_7|30|90_days, this|last_week|month|quarter, year_to_date, last_12_months, last_year, all_time, YYYY-MM-DD..YYYY-MM-DD',
+    ),
   defaultOperator: filterDefaultOperatorSchema.optional().describe('text/number op'),
   follows: z.string().optional().describe('grain: date_range id'),
   multiple: z.boolean().optional().describe('select: multi-value'),

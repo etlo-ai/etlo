@@ -48,23 +48,47 @@ export const modelNotesSchema = z.string().trim().min(1, 'notes must not be empt
 const onFailSchema = z.enum(['block', 'warn'])
 const acceptedValueSchema = z.union([z.string(), z.number().finite(), z.boolean()])
 
+function checkColumnsRefinement(val: { columns?: string[]; column?: string }, ctx: z.RefinementCtx): void {
+  if (!val.columns && !val.column) {
+    ctx.addIssue({ code: 'custom', path: ['columns'], message: 'must list at least one column' })
+  } else if (val.columns && val.column) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['column'],
+      message: 'pass either columns or column, not both',
+    })
+  }
+}
+
 const uniqueCheckSchema = z
   .object({
     id: checkIdSchema,
     kind: z.literal('unique'),
-    columns: z.array(columnNameSchema).min(1, 'must list at least one column'),
+    columns: z
+      .array(columnNameSchema)
+      .min(1, 'must list at least one column')
+      .optional()
+      .describe('Array of column names (e.g. ["order_id"])'),
+    column: columnNameSchema.optional().describe('Single column shorthand (same as columns: [column])'),
     onFail: onFailSchema.optional(),
   })
   .strict()
+  .superRefine(checkColumnsRefinement)
 
 const notNullCheckSchema = z
   .object({
     id: checkIdSchema,
     kind: z.literal('not_null'),
-    columns: z.array(columnNameSchema).min(1, 'must list at least one column'),
+    columns: z
+      .array(columnNameSchema)
+      .min(1, 'must list at least one column')
+      .optional()
+      .describe('Array of column names (e.g. ["id", "amount"])'),
+    column: columnNameSchema.optional().describe('Single column shorthand (same as columns: [column])'),
     onFail: onFailSchema.optional(),
   })
   .strict()
+  .superRefine(checkColumnsRefinement)
 
 const acceptedValuesCheckSchema = z
   .object({
@@ -143,13 +167,19 @@ function defaultOnFail(kind: ModelCheckKind): ModelCheckOnFail {
   }
 }
 
+function checkColumnsOf(input: { columns?: string[]; column?: string }): string[] {
+  if (input.columns) return input.columns
+  if (input.column) return [input.column]
+  throw new Error('Model check requires columns or column')
+}
+
 function normalizeModelCheck(input: ModelCheckInput): ModelCheck {
   const onFail = input.onFail ?? defaultOnFail(input.kind)
   switch (input.kind) {
     case 'unique':
-      return { id: input.id, kind: 'unique', columns: input.columns, onFail }
+      return { id: input.id, kind: 'unique', columns: checkColumnsOf(input), onFail }
     case 'not_null':
-      return { id: input.id, kind: 'not_null', columns: input.columns, onFail }
+      return { id: input.id, kind: 'not_null', columns: checkColumnsOf(input), onFail }
     case 'accepted_values':
       return { id: input.id, kind: 'accepted_values', column: input.column, values: input.values, onFail }
     case 'sql':

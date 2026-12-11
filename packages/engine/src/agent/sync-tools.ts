@@ -58,9 +58,7 @@ async function maybeWaitForSync(
 export function syncTools(engine: Engine, principal: Principal) {
   return {
     sync_source: tool({
-      description:
-        'Start syncing a source in the background and return right away; follow it with sync_status (pass waitSeconds when you need the result). ' +
-        'Only needed when the user asks for fresh data.',
+      description: 'Start a background sync (only when user asks for fresh data). Follow with sync_status.',
       inputSchema: z.object({ sourceId: z.string() }),
       execute: async ({ sourceId }) => {
         const { started } = await engine.startSync(principal, sourceId)
@@ -77,13 +75,7 @@ export function syncTools(engine: Engine, principal: Principal) {
     }),
 
     sync_status: tool({
-      description:
-        'For every source (or one): whether it is syncing and how far along (records, pages, elapsed time and ' +
-        "the connector's notes so far), how its last finished sync ended (succeeded, partial, failed, stopped, " +
-        'stalled or interrupted) with records read and when, its warnings, notes, and per stream how it ended ' +
-        '(succeeded, failed, or skipped since its parent failed, with the error) and its time, when its schedule ' +
-        "next syncs it (nextSyncAt) or that the schedule is paused after repeated stalls, and its tables' row counts. " +
-        `Pass waitSeconds (up to ${MAX_WAIT_SECONDS}) with sourceId to wait for a running sync to end in one call instead of polling.`,
+      description: `Check sync progress, last run status, warnings, timings, schedule, and table row counts. Pass sourceId + waitSeconds (up to ${MAX_WAIT_SECONDS}) to wait once.`,
       inputSchema: z.object({
         sourceId: z.string().optional().describe('One source; omit for all'),
         waitSeconds: z

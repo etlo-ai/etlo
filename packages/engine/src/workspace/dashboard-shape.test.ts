@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readDashboardFile } from './dashboard-file.ts'
+import { readDashboardFile, withInferredBlockClock } from './dashboard-file.ts'
 
 describe('filter default and defaultOperator schema validation', () => {
   const parseFilters = (filters: unknown[]) =>
@@ -146,5 +146,38 @@ describe('filter default and defaultOperator schema validation', () => {
       { id: 'q', label: 'Q', type: 'text', default: 42 },
     ])
     expect('dashboard' in legacyNumbers).toBe(true)
+  })
+
+  test('withInferredBlockClock infers hour/day clock for relative-time SQL without overriding explicit clock', () => {
+    const base = { id: 'w', title: 'W', type: 'kpi' as const }
+    expect(
+      withInferredBlockClock({ ...base, sql: 'select count(*) as value from t where ts >= now()' }),
+    ).toMatchObject({ clock: 'hour' })
+    expect(
+      withInferredBlockClock({ ...base, sql: 'select count(*) as value from t where d = current_date' }),
+    ).toMatchObject({ clock: 'day' })
+    expect(
+      withInferredBlockClock({
+        ...base,
+        sql: 'select count(*) as value from t where ts >= now()',
+        clock: 'day',
+      }),
+    ).toMatchObject({ clock: 'day' })
+    expect(
+      withInferredBlockClock({ ...base, sql: "select count(*) as value from t where d = date 'today'" }),
+    ).toMatchObject({ clock: 'day' })
+    expect(
+      withInferredBlockClock({
+        ...base,
+        sql: "select count(*) as value, 'now()' as label from t -- current_date",
+      }),
+    ).not.toHaveProperty('clock')
+    expect(
+      withInferredBlockClock({
+        ...base,
+        sql: 'select count(*) as value from t where ts >= now()',
+        completePeriodsOnly: true,
+      }),
+    ).not.toHaveProperty('clock')
   })
 })

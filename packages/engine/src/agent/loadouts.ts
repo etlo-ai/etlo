@@ -13,14 +13,10 @@ import { metricTools } from './metric-tools.ts'
 import {
   DELETING,
   DELETING_MEMBER,
-  FAST_MODELS,
   HOW_TO_WORK,
   METRICS,
-  MODEL_CHECKS,
   PROJECT_CONTEXT,
   projectContextSection,
-  SAVE_COST,
-  VALUE_CHANGES,
 } from './project-instructions.ts'
 import { projectTools } from './project-tools.ts'
 import { SCRAPING, SITE_TOOLS, siteTools } from './site-tools.ts'
@@ -126,14 +122,7 @@ const MEMBER_DELETE_METRIC_TOOLS = ['delete_metric'] as const
 const ADMIN_DELETE_SOURCE_TOOLS = ['delete_source'] as const
 const ADMIN_DELETE_CONNECTOR_TOOLS = ['delete_connector', 'remove_stream'] as const
 
-const PROJECT_AUTHORING_PROMPT = [
-  HOW_TO_WORK,
-  PROJECT_CONTEXT,
-  FAST_MODELS,
-  MODEL_CHECKS,
-  VALUE_CHANGES,
-  SAVE_COST,
-].join('\n\n')
+const PROJECT_AUTHORING_PROMPT = [HOW_TO_WORK, PROJECT_CONTEXT].join('\n\n')
 
 function pickTools<T extends Record<string, unknown>, K extends keyof T>(
   all: T,
