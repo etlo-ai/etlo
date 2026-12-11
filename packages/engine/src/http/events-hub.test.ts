@@ -270,4 +270,65 @@ describe('EventsBroadcastHub & createEventsResponse', () => {
     unsubOwner()
     unsubRevoked()
   })
+
+  test('ignores stale overlapping rechecks and clears pending recheck gates on unsubscribe', async () => {
+    const fake = makeFakeEngine()
+    let onMembersChange: (() => void) | undefined
+    const fakeAccounts = {
+      members: {
+        onChange(fn: () => void) {
+          onMembersChange = fn
+          return () => {
+            onMembersChange = undefined
+          }
+        },
+      },
+    } as unknown as Accounts
+    const hub = new EventsBroadcastHub(fake.engine, fakeAccounts, 60_000)
+
+    const recheckResolvers: ((alive: boolean) => void)[] = []
+    const frames: string[] = []
+    const subscriber = {
+      enqueue: (chunk: Uint8Array) => frames.push(decoder.decode(chunk)),
+      recheck: () =>
+        new Promise<boolean>((resolve) => {
+          recheckResolvers.push(resolve)
+        }),
+      close: () => {},
+    }
+    const keeper = {
+      enqueue: () => {},
+      recheck: async () => true,
+      close: () => {},
+    }
+
+    const unsubKeeper = hub.add(viewer, keeper)
+    const unsub1 = hub.add(viewer, subscriber)
+
+    onMembersChange?.()
+    fake.emit({ type: 'project-changed', scopes: ['models'] })
+    onMembersChange?.()
+    expect(recheckResolvers.length).toBe(2)
+
+    recheckResolvers[0]!(true)
+    await Promise.resolve()
+    expect(frames.some((f) => f.includes('project-changed'))).toBe(false)
+
+    recheckResolvers[1]!(false)
+    await Promise.resolve()
+    expect(frames.some((f) => f.includes('project-changed'))).toBe(false)
+
+    onMembersChange?.()
+    expect(recheckResolvers.length).toBe(3)
+    unsub1()
+
+    const unsub2 = hub.add(viewer, subscriber)
+    fake.emit({ type: 'project-changed', scopes: ['dashboards'] })
+    expect(frames.some((f) => f.includes('"dashboards"'))).toBe(true)
+
+    recheckResolvers[2]!(true)
+    await Promise.resolve()
+    unsub2()
+    unsubKeeper()
+  })
 })
