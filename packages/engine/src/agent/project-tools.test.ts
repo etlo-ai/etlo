@@ -316,3 +316,60 @@ test('save_project_context warns when context.md duplicates governed metric SQL 
   const out = toolOutput(prompts[1], 'save_project_context').value as { lintWarnings?: { code: string }[] }
   expect(out.lintWarnings?.map((w) => w.code)).toEqual(['context-duplicates-metric'])
 })
+
+test('save_dashboard scopes missing-explore-rows and missing-explore-breakdowns to touched SQL widgets only', async () => {
+  const legacyBlock = {
+    id: 'legacy_bar',
+    title: 'Legacy bar',
+    type: 'bar' as const,
+    x: 'owner',
+    y: 'won',
+    sql: 'select owner, sum(amount) as won from models.deals group by 1 order by 2 desc',
+  }
+  const { model, prompts } = scriptedModel([
+    step({
+      tool: 'save_dashboard',
+      input: {
+        id: 'explore_scope',
+        title: 'Explore Scope',
+        blocks: [
+          legacyBlock,
+          {
+            id: 'new_no_rows',
+            title: 'New no rows',
+            type: 'bar',
+            x: 'stage',
+            y: 'deals',
+            sql: 'select stage, count(*) as deals from models.deals group by 1',
+          },
+          {
+            id: 'new_no_breakdowns',
+            title: 'New no breakdowns',
+            type: 'bar',
+            x: 'stage',
+            y: 'deals',
+            rows: 'select id, stage, owner, team from models.deals',
+            sql: 'select stage, count(*) as deals from rows group by 1',
+          },
+        ],
+      },
+    }),
+    step({ text: 'Done.' }),
+  ])
+  const engine = await demoEngine({ languageModel: async () => model })
+  await engine.saveDashboard(owner, { id: 'explore_scope', title: 'Explore Scope', blocks: [legacyBlock] })
+
+  await converse(engine, { messages: [user('Add two charts')] })
+
+  const out = toolOutput(prompts[1], 'save_dashboard').value as {
+    lintWarnings?: { code: string; where: string }[]
+  }
+  const exploreWarnings = (out.lintWarnings ?? []).filter((w) => w.code.startsWith('missing-explore-'))
+  expect(exploreWarnings).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: 'missing-explore-rows', where: 'widget:new_no_rows' }),
+      expect.objectContaining({ code: 'missing-explore-breakdowns', where: 'widget:new_no_breakdowns' }),
+    ]),
+  )
+  expect(exploreWarnings.some((w) => w.where === 'widget:legacy_bar')).toBe(false)
+})

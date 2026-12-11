@@ -15,6 +15,7 @@ import {
   lintMetricDef as runLintMetricDef,
   lintModelSql as runLintModelSql,
   lintWidgetBlock as runLintWidgetBlock,
+  type LintDashboardOptions,
   type LintModelSqlInput,
   type SqlLintEnv,
   type SqlLintWarning,
@@ -272,9 +273,13 @@ export class Engine extends EngineProjectBase {
     return runLintModelSql(this.sqlLintEnv(), input)
   }
 
-  async lintDashboard(principal: Principal, dashboard: DashboardDef): Promise<SqlLintWarning[]> {
+  async lintDashboard(
+    principal: Principal,
+    dashboard: DashboardDef,
+    options?: LintDashboardOptions,
+  ): Promise<SqlLintWarning[]> {
     assertPermission(principal, 'read')
-    return runLintDashboard(this.sqlLintEnv(), dashboard)
+    return runLintDashboard(this.sqlLintEnv(), dashboard, options)
   }
 
   async modelBuildTimings(principal: Principal): Promise<ReadonlyMap<string, number>> {
@@ -313,7 +318,7 @@ export class Engine extends EngineProjectBase {
     const definition = await this.draftLifecycle.definition(principal.subject.id, dashboardId)
     const target = definition.blocks.find((candidate) => candidate.id === blockId)
     if (!target || !isWidget(target)) return []
-    return runLintWidgetBlock(this.sqlLintEnv(), definition, target)
+    return runLintWidgetBlock(this.sqlLintEnv(), definition, target, { checkExplore: true })
   }
 
   async lintDraftDashboard(principal: Principal, dashboardId: string): Promise<SqlLintWarning[]> {

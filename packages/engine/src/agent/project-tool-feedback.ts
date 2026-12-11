@@ -232,6 +232,22 @@ export async function saveModelWithFeedback(
   }
 }
 
+function touchedSqlWidgetIds(previous: DashboardDef | null | undefined, next: DashboardDef): Set<string> {
+  const prevById = new Map<string, { sql?: string; rows?: string }>()
+  for (const block of previous?.blocks ?? []) {
+    if (block.type !== 'text') prevById.set(block.id, { sql: block.sql, rows: block.rows })
+  }
+  const touched = new Set<string>()
+  for (const block of next.blocks) {
+    if (block.type === 'text') continue
+    const prev = prevById.get(block.id)
+    if (!prev || prev.sql !== block.sql || prev.rows !== block.rows) {
+      touched.add(block.id)
+    }
+  }
+  return touched
+}
+
 export async function saveDashboardWithFeedback(
   engine: Engine,
   principal: Principal,
@@ -240,6 +256,8 @@ export async function saveDashboardWithFeedback(
 ) {
   const base = normalizeBlocks(dashboard)
   const normalized = { ...base, blocks: base.blocks.map(withInferredBlockClock) }
+  const previous = await engine.dashboardDefinition(principal, normalized.id).catch(() => null)
+  const touchedWidgetIds = touchedSqlWidgetIds(previous, normalized)
   const saved = await engine.saveDashboard(principal, normalized, {
     ...inTurn,
     unresolvedWritten: 'refuse',
@@ -248,7 +266,7 @@ export async function saveDashboardWithFeedback(
   const cost = engine.turnSaveCost(principal, saved.work)
   const [reported, sqlWarnings, profiles, kpiValues] = await Promise.all([
     withValueChanges(engine, principal, saved.result),
-    engine.lintDashboard(principal, normalized),
+    engine.lintDashboard(principal, normalized, { touchedWidgetIds }),
     engine.profileSlowDashboardWidgets(principal, normalized, cost),
     kpiValuesPreview(engine, principal, normalized),
   ])
