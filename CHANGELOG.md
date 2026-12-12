@@ -3,6 +3,10 @@
 What changed in each release of Etlo, newest first. `bun run release` writes each entry from the merges since the
 release before, and installed apps show the same notes with the update.
 
+## 0.1.39 · 2026-12-12
+
+1 fix or improvement.
+
 ## 0.1.38 · 2026-12-11
 
 3 fixes and improvements.
